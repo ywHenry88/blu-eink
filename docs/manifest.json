@@ -1,0 +1,9 @@
+{
+  "name": "3.7\" Blu-Eink Mobile Studio",
+  "short_name": "Blu-Eink",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0e1116",
+  "theme_color": "#1d4ed8",
+  "description": "PC-free mobile Bluetooth E-Ink photo & card studio for 3.7\" Blu-Eink (GDEH037E01)"
+}

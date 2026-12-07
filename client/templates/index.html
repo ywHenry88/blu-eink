@@ -1,0 +1,1832 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content =
+        localStorage.getItem("color-scheme") ?? "light dark";
+    } catch (_) {}
+  </script>
+  <title>3.7" Blu-Eink Studio</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      &:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+      &:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+
+      --bg: light-dark(#f3f5f8, #0e1116);
+      --surface: light-dark(#ffffff, #171b22);
+      --surface-2: light-dark(#f8fafc, #1f242e);
+      --border: light-dark(#dbe0e8, #2b3240);
+      --text: light-dark(#14181f, #eef2f7);
+      --muted: light-dark(#596373, #96a1b3);
+      --accent: light-dark(#1d4ed8, #60a5fa);
+      --accent-strong: light-dark(#1e40af, #3b82f6);
+      --accent-fg: light-dark(#ffffff, #0b1220);
+      --ok: light-dark(#15803d, #4ade80);
+      --warn: light-dark(#b45309, #fbbf24);
+      --err: light-dark(#b91c1c, #f87171);
+      --bezel: light-dark(#fcfcfd, #e6e9ef);
+      --radius: 14px;
+      --radius-sm: 9px;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden]:not([hidden="until-found"]) { display: none !important; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      accent-color: var(--accent);
+      line-height: 1.45;
+    }
+
+    @supports not (accent-color: auto) {
+      input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        height: 6px;
+        border-radius: 4px;
+        background: var(--border);
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--accent);
+        cursor: pointer;
+      }
+    }
+
+    .app {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 16px 20px 28px;
+      display: grid;
+      gap: 14px;
+    }
+
+    /* Top Bar */
+    .topbar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.08rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .chip.ok {
+      color: var(--ok);
+      border-color: color-mix(in srgb, var(--ok) 40%, var(--border));
+      background: color-mix(in srgb, var(--ok) 10%, var(--surface));
+    }
+
+    .chip.warn {
+      color: var(--warn);
+      border-color: color-mix(in srgb, var(--warn) 40%, var(--border));
+      background: color-mix(in srgb, var(--warn) 10%, var(--surface));
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      display: inline-block;
+    }
+
+    .top-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .inline-label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Controls & Buttons */
+    input[type="text"],
+    input[type="number"],
+    input[type="date"],
+    textarea,
+    select {
+      width: 100%;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      font: inherit;
+      font-size: 0.88rem;
+    }
+
+    select.compact { width: auto; padding: 6px 9px; font-size: 0.83rem; }
+
+    textarea { resize: vertical; min-height: 84px; }
+
+    button {
+      font: inherit;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: border-color 0.14s, background 0.14s, opacity 0.14s;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: var(--accent);
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    button.primary {
+      background: var(--accent-strong);
+      border-color: var(--accent-strong);
+      color: #ffffff;
+      padding: 10px 18px;
+      font-size: 0.92rem;
+    }
+
+    button.primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+    }
+
+    button.sm {
+      padding: 5px 10px;
+      font-size: 0.79rem;
+    }
+
+    button.active-pill {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* Main 2-column Workspace */
+    .workspace {
+      display: grid;
+      grid-template-columns: 390px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .sidebar-shell {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    /* Accessible Tabs (Modern Web Guidance) */
+    .tablist {
+      display: flex;
+      overflow-x: auto;
+      border-block-end: 1px solid var(--border);
+      background: var(--surface-2);
+      scrollbar-width: none;
+    }
+    .tablist::-webkit-scrollbar { display: none; }
+
+    .tablist [role="tab"] {
+      flex: 1 0 auto;
+      position: relative;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      padding: 12px 14px;
+      color: var(--muted);
+      font-size: 0.87rem;
+    }
+
+    .tablist [role="tab"]:hover {
+      color: var(--text);
+    }
+
+    .tablist [role="tab"][aria-selected="true"] {
+      color: var(--accent);
+    }
+
+    .tablist [role="tab"][aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 8px 0;
+      border-block-end: 3px solid var(--accent);
+    }
+
+    /* Do not put padding/border on role=tabpanel itself because of hidden=until-found */
+    .tabpanels {
+      display: grid;
+    }
+    .tabpanels > [role="tabpanel"] {
+      grid-area: 1 / 1;
+    }
+    .tabpanels > [role="tabpanel"][hidden] {
+      pointer-events: none;
+      visibility: hidden;
+    }
+    .panel-inner {
+      padding: 16px;
+      display: grid;
+      gap: 14px;
+    }
+
+    /* Dropzone */
+    .dropzone {
+      display: block;
+      border: 2px dashed var(--border);
+      border-radius: 11px;
+      padding: 16px 12px;
+      text-align: center;
+      cursor: pointer;
+      background: var(--surface-2);
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone:hover,
+    .dropzone.over {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 9%, var(--surface-2));
+    }
+    .dropzone strong {
+      display: block;
+      font-size: 0.9rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dropzone span {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .section-title {
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: -6px;
+    }
+
+    .field {
+      display: grid;
+      gap: 5px;
+    }
+    .field label {
+      font-size: 0.81rem;
+      font-weight: 600;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .swatches {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .swatch {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      padding: 0;
+      cursor: pointer;
+    }
+    .swatch[aria-pressed="true"] {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    details.fold {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      padding: 9px 12px;
+    }
+    details.fold summary {
+      cursor: pointer;
+      font-size: 0.84rem;
+      font-weight: 600;
+      user-select: none;
+    }
+    details.fold .fold-body {
+      margin-top: 12px;
+      display: grid;
+      gap: 11px;
+    }
+
+    /* Right Preview Stage */
+    .stage-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .stage-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .stage-arena {
+      min-height: 460px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background:
+        radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--muted) 22%, transparent) 1px, transparent 0)
+        0 0 / 18px 18px,
+        var(--surface-2);
+      display: grid;
+      place-items: center;
+      padding: 22px;
+      overflow: auto;
+      position: relative;
+    }
+
+    /* Physical E-Ink Bezel Mockup */
+    .eink-bezel {
+      background: var(--bezel);
+      padding: 16px 16px 24px;
+      border-radius: 16px;
+      box-shadow:
+        0 14px 34px rgb(0 0 0 / 0.22),
+        inset 0 1px 0 rgb(255 255 255 / 0.7);
+      border: 1px solid rgb(0 0 0 / 0.12);
+      transition: width 0.18s ease;
+      max-width: 100%;
+    }
+
+    .eink-bezel.landscape { width: min(100%, 660px); }
+    .eink-bezel.portrait  { width: min(100%, 420px); }
+    .eink-bezel.pixel-1x  { width: auto; max-width: none; }
+
+    .eink-screen {
+      width: 100%;
+      background: #ffffff;
+      border: 1px solid rgb(0 0 0 / 0.22);
+      border-radius: 3px;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      position: relative;
+      user-select: none;
+    }
+
+    .eink-bezel.landscape:not(.pixel-1x) .eink-screen { aspect-ratio: 720 / 480; }
+    .eink-bezel.portrait:not(.pixel-1x) .eink-screen  { aspect-ratio: 480 / 720; }
+
+    .eink-screen.pannable { cursor: grab; }
+    .eink-screen.pannable:active { cursor: grabbing; }
+
+    .eink-screen img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      image-rendering: auto;
+      display: block;
+      pointer-events: none;
+    }
+
+    .eink-bezel.pixel-1x .eink-screen img {
+      width: auto;
+      height: auto;
+      image-rendering: pixelated;
+    }
+
+    .empty-hint {
+      padding: 40px 20px;
+      text-align: center;
+      color: #5b6472;
+      font-size: 0.9rem;
+    }
+
+    .stage-hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .stage-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 4px;
+      border-top: 1px solid var(--border);
+    }
+
+    .toast {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .toast.ok   { color: var(--ok); font-weight: 600; }
+    .toast.warn { color: var(--warn); font-weight: 600; }
+    .toast.err  { color: var(--err); font-weight: 600; }
+
+    /* Gallery Grid */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      max-height: 520px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .gal-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-2);
+      padding: 8px;
+      display: grid;
+      gap: 6px;
+    }
+
+    .gal-thumb {
+      width: 100%;
+      aspect-ratio: 3 / 2;
+      background: var(--bg);
+      border-radius: 6px;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+    }
+    .gal-thumb img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+    .gal-title {
+      font-size: 0.78rem;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .gal-actions {
+      display: flex;
+      gap: 4px;
+    }
+    .gal-actions button {
+      flex: 1;
+      padding: 4px 6px;
+      font-size: 0.73rem;
+    }
+
+    /* Modal Dialog (Modern Web Guidance light-dismiss) */
+    dialog {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0;
+      width: min(92vw, 480px);
+      box-shadow: 0 20px 50px rgb(0 0 0 / 0.35);
+    }
+    dialog::backdrop {
+      background: rgb(0 0 0 / 0.52);
+      backdrop-filter: blur(2px);
+    }
+    .dlg-body {
+      padding: 18px 20px;
+      display: grid;
+      gap: 14px;
+    }
+    .dlg-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .dlg-head h2 {
+      margin: 0;
+      font-size: 1rem;
+    }
+    .code-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .code-box {
+      flex: 1;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.82rem;
+      padding: 7px 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow-x: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Top Header & Live Telemetry -->
+    <header class="topbar">
+      <div class="brand">
+        <h1>3.7" Blu-Eink Studio</h1>
+        <span id="deviceStateChip" class="chip" title="E-Ink power & connection state">
+          <span class="dot"></span>
+          <span id="deviceStateText">Waiting for first pull…</span>
+        </span>
+        <span id="batteryChip" class="chip" hidden></span>
+        <span id="syncChip" class="chip" hidden></span>
+      </div>
+
+      <div class="top-controls">
+        <label class="inline-label" for="scheduleSelect">
+          Auto-Wake:
+          <select id="scheduleSelect" class="compact" title="How long the E-Ink sleeps between Wi-Fi Pull checks">
+            <option value="300">Every 5 min</option>
+            <option value="900">Every 15 min</option>
+            <option value="1800">Every 30 min</option>
+            <option value="3600" selected>Every 1 hour</option>
+            <option value="10800">Every 3 hours</option>
+            <option value="21600">Every 6 hours</option>
+            <option value="43200">Every 12 hours</option>
+            <option value="86400">Daily (24 hr)</option>
+          </select>
+        </label>
+        <button id="btnShowActive" type="button" class="sm" title="View the frame currently queued on the Pull Server">
+          Active Frame
+        </button>
+        <button id="btnOpenSettings" type="button" class="sm">
+          Device &amp; Settings
+        </button>
+      </div>
+    </header>
+
+    <!-- Main 2-Column Studio -->
+    <div class="workspace">
+      <!-- Left Sidebar Tabs -->
+      <aside class="sidebar-shell">
+        <div id="studioTablist" class="tablist" role="tablist" focusgroup="tablist nomemory" aria-label="Studio workspace">
+          <button type="button" role="tab" id="tab-photo" aria-selected="true" focusgroupstart>Photo Studio</button>
+          <button type="button" role="tab" id="tab-card" aria-selected="false">Card Maker</button>
+          <button type="button" role="tab" id="tab-gallery" aria-selected="false">Gallery</button>
+        </div>
+
+        <div class="tabpanels">
+          <!-- TAB 1: PHOTO STUDIO -->
+          <section role="tabpanel" id="panel-photo" aria-labelledby="tab-photo">
+            <div class="panel-inner">
+              <label id="dropzone" class="dropzone" for="fileInput" tabindex="0">
+                <strong id="fileName">Drop photo, click to browse, or Ctrl+V</strong>
+                <span>PNG, JPG, WebP, BMP</span>
+              </label>
+              <input id="fileInput" type="file" accept="image/*" hidden />
+
+              <div class="row-2">
+                <div class="field">
+                  <label for="orientation">Screen Orientation</label>
+                  <select id="orientation">
+                    <option value="auto" selected>Auto (Right-Side Up)</option>
+                    <option value="portrait">Portrait (480 × 720)</option>
+                    <option value="landscape">Landscape (720 × 480)</option>
+                    <option value="portrait_180">Portrait Flipped</option>
+                    <option value="landscape_180">Landscape Flipped</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Rotate Source</label>
+                  <div class="pill-row">
+                    <button id="btnTurnCCW" type="button" class="sm" style="flex:1">↺ 90°</button>
+                    <button id="btnTurnCW" type="button" class="sm" style="flex:1">↻ 90°</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field">
+                <label>1-Click E-Ink Look Presets</label>
+                <div class="pill-row">
+                  <button type="button" class="sm preset-btn active-pill" data-preset="natural">Natural</button>
+                  <button type="button" class="sm preset-btn" data-preset="vivid">Vivid E-Ink</button>
+                  <button type="button" class="sm preset-btn" data-preset="poster">Crisp Poster</button>
+                  <button type="button" class="sm preset-btn" data-preset="bw">B&amp;W Doc</button>
+                </div>
+              </div>
+
+              <div class="row-2">
+                <div class="field">
+                  <label for="fit">Framing</label>
+                  <select id="fit">
+                    <option value="cover" selected>Cover (Fill screen)</option>
+                    <option value="contain">Contain (Fit whole)</option>
+                    <option value="stretch">Stretch</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="zoom">Zoom <span id="valZoom">1.00×</span></label>
+                  <input id="zoom" type="range" min="0.5" max="3.0" step="0.05" value="1.0" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label>Pad / Background Color</label>
+                <div class="swatches" id="bgSwatches">
+                  <button type="button" class="swatch" data-bg="white" aria-pressed="true" title="White" style="background:#ffffff"></button>
+                  <button type="button" class="swatch" data-bg="black" aria-pressed="false" title="Black" style="background:#1f192b"></button>
+                  <button type="button" class="swatch" data-bg="red" aria-pressed="false" title="Red" style="background:#c42e21"></button>
+                  <button type="button" class="swatch" data-bg="yellow" aria-pressed="false" title="Yellow" style="background:#f0d307"></button>
+                  <button type="button" class="swatch" data-bg="blue" aria-pressed="false" title="Blue" style="background:#1945aa"></button>
+                  <button type="button" class="swatch" data-bg="green" aria-pressed="false" title="Green" style="background:#36673f"></button>
+                </div>
+              </div>
+
+              <div class="row-2">
+                <div class="field">
+                  <label for="mode">Color Mode</label>
+                  <select id="mode">
+                    <option value="qual" selected>48-Color Quality</option>
+                    <option value="fast">48-Color Fast</option>
+                    <option value="6color">6-Color Native</option>
+                    <option value="mono">B&amp;W Fast</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="dither">Dithering</label>
+                  <select id="dither">
+                    <option value="floyd" selected>Floyd-Steinberg</option>
+                    <option value="halftone">Smooth Halftone</option>
+                    <option value="bayer">Bayer Ordered</option>
+                    <option value="none">None (Solid)</option>
+                  </select>
+                </div>
+              </div>
+
+              <details class="fold">
+                <summary>Fine-Tune Tone &amp; Caption Overlay</summary>
+                <div class="fold-body">
+                  <div class="field">
+                    <label for="brightness">Brightness <span id="valBrightness">1.00</span></label>
+                    <input id="brightness" type="range" min="0.5" max="1.6" step="0.05" value="1.0" />
+                  </div>
+                  <div class="field">
+                    <label for="contrast">Contrast <span id="valContrast">1.00</span></label>
+                    <input id="contrast" type="range" min="0.5" max="1.8" step="0.05" value="1.0" />
+                  </div>
+                  <div class="field">
+                    <label for="saturation">Saturation <span id="valSaturation">1.00</span></label>
+                    <input id="saturation" type="range" min="0.0" max="2.0" step="0.05" value="1.0" />
+                  </div>
+                  <div class="field">
+                    <label for="sharpness">Sharpness <span id="valSharpness">1.00</span></label>
+                    <input id="sharpness" type="range" min="0.5" max="2.5" step="0.1" value="1.0" />
+                  </div>
+                  <div class="field">
+                    <label for="caption">Optional Caption Banner</label>
+                    <input id="caption" type="text" placeholder="e.g. Annual Dinner 2026 · Table 8" />
+                  </div>
+                  <div class="row-2">
+                    <select id="captionPos" aria-label="Caption position">
+                      <option value="bottom" selected>Bottom Banner</option>
+                      <option value="top">Top Banner</option>
+                    </select>
+                    <select id="captionTheme" aria-label="Caption color">
+                      <option value="dark" selected>Dark Bar</option>
+                      <option value="light">White Bar</option>
+                      <option value="red">Red Bar</option>
+                      <option value="yellow">Yellow Bar</option>
+                      <option value="blue">Blue Bar</option>
+                    </select>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </section>
+
+          <!-- TAB 2: CARD MAKER -->
+          <section role="tabpanel" id="panel-card" aria-labelledby="tab-card" hidden="until-found">
+            <div class="panel-inner">
+              <div class="field">
+                <label>Card Template</label>
+                <div class="pill-row">
+                  <button type="button" class="sm card-kind-btn active-pill" data-kind="badge" style="flex:1">Sign / Badge</button>
+                  <button type="button" class="sm card-kind-btn" data-kind="memo" style="flex:1">Memo / Note</button>
+                  <button type="button" class="sm card-kind-btn" data-kind="calendar" style="flex:1">Calendar</button>
+                </div>
+              </div>
+
+              <div class="row-2">
+                <div class="field">
+                  <label for="cardOrientation">Orientation</label>
+                  <select id="cardOrientation">
+                    <option value="landscape">Landscape (720 × 480)</option>
+                    <option value="portrait" selected>Portrait (480 × 720)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="cardMode">Render Mode</label>
+                  <select id="cardMode">
+                    <option value="6color" selected>6-Color Crisp (Fast)</option>
+                    <option value="qual">48-Color Spectra</option>
+                    <option value="mono">B&amp;W Fast</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field">
+                <label>Accent Color</label>
+                <div class="swatches" id="cardSwatches">
+                  <button type="button" class="swatch" data-accent="red" aria-pressed="true" title="Red" style="background:#c42e21"></button>
+                  <button type="button" class="swatch" data-accent="blue" aria-pressed="false" title="Blue" style="background:#1945aa"></button>
+                  <button type="button" class="swatch" data-accent="yellow" aria-pressed="false" title="Yellow" style="background:#f0d307"></button>
+                  <button type="button" class="swatch" data-accent="green" aria-pressed="false" title="Green" style="background:#36673f"></button>
+                  <button type="button" class="swatch" data-accent="black" aria-pressed="false" title="Black" style="background:#1f192b"></button>
+                </div>
+              </div>
+
+              <!-- Badge fields -->
+              <div id="fieldsBadge" class="field" style="gap:10px">
+                <div class="field">
+                  <label for="badgeOrg">Header / Organization</label>
+                  <input id="badgeOrg" type="text" value="ETAK INTERNATIONAL LTD" />
+                </div>
+                <div class="field">
+                  <label for="badgeTitle">Main Name / Title</label>
+                  <input id="badgeTitle" type="text" value="意得國際 · VIP Desk" />
+                </div>
+                <div class="field">
+                  <label for="badgeSub">Subtitle / Role</label>
+                  <input id="badgeSub" type="text" value="Annual Dinner 2026 · Table 01" />
+                </div>
+                <div class="field">
+                  <label for="badgeFoot">Footer Note</label>
+                  <input id="badgeFoot" type="text" value="Welcome · December 05" />
+                </div>
+              </div>
+
+              <!-- Memo fields -->
+              <div id="fieldsMemo" class="field" style="gap:10px" hidden>
+                <div class="field">
+                  <label for="memoTitle">Heading</label>
+                  <input id="memoTitle" type="text" value="Today's Focus" />
+                </div>
+                <div class="field">
+                  <label for="memoBody">Checklist / Quote</label>
+                  <textarea id="memoBody">• Confirm guest seating plan
+• Test 3.7" E-Ink table cards
+• Prepare keynote slides</textarea>
+                </div>
+              </div>
+
+              <!-- Calendar fields -->
+              <div id="fieldsCalendar" class="field" style="gap:10px" hidden>
+                <div class="field">
+                  <label for="calEventTitle">Countdown / Event Label (optional)</label>
+                  <input id="calEventTitle" type="text" placeholder="e.g. Project Launch" value="New Year 2027" />
+                </div>
+                <div class="field">
+                  <label for="calEventDate">Target Date (optional)</label>
+                  <input id="calEventDate" type="date" value="2027-01-01" />
+                </div>
+                <label style="display:flex;align-items:center;gap:8px;font-size:0.83rem;cursor:pointer;">
+                  <input id="calAutoDaily" type="checkbox" checked />
+                  <span>Auto-update calendar &amp; countdown daily on Wi-Fi Pull</span>
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 3: GALLERY & PLAYLIST -->
+          <section role="tabpanel" id="panel-gallery" aria-labelledby="tab-gallery" hidden="until-found">
+            <div class="panel-inner">
+              <div class="field">
+                <label for="pullSourceSelect">Wi-Fi Pull Behavior</label>
+                <select id="pullSourceSelect">
+                  <option value="single">Show Latest Sent Frame</option>
+                  <option value="playlist">Auto-Rotate Starred Playlist on Each Wake</option>
+                  <option value="live_calendar">Auto-Update Daily Calendar</option>
+                </select>
+              </div>
+
+              <div id="galleryEmpty" style="font-size:0.84rem;color:var(--muted);padding:16px 4px;text-align:center;">
+                No saved frames yet. Click <strong>Save to Gallery</strong> below any preview to build a collection or automatic slideshow!
+              </div>
+              <div id="galleryGrid" class="gallery-grid"></div>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      <!-- Right Preview & Action Stage -->
+      <main class="stage-card">
+        <div class="stage-toolbar">
+          <div class="pill-row">
+            <button id="btnViewDithered" type="button" class="sm active-pill">E-Ink Dithered</button>
+            <button id="btnViewOriginal" type="button" class="sm">Original Crop</button>
+            <button id="btnPixel1x" type="button" class="sm" title="Toggle true 1:1 pixel view">1:1 Pixels</button>
+            <button id="btnResetCrop" type="button" class="sm" hidden>Reset Crop &amp; Sliders</button>
+          </div>
+          <span id="canvasMeta" style="font-size:0.81rem;color:var(--muted);">720 × 480 · Ready</span>
+        </div>
+
+        <div class="stage-arena">
+          <div id="bezel" class="eink-bezel landscape">
+            <div id="screenBox" class="eink-screen">
+              <img id="previewImg" alt="Upright E-Ink display preview" hidden />
+              <div id="emptyState" class="empty-hint">
+                <strong>Drop or paste <kbd>Ctrl+V</kbd> any photo</strong><br />
+                <span>Portrait photos automatically preview right-side up! Or switch to <em>Card Maker</em> to design a desk sign or calendar.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="panHint" class="stage-hint" hidden>
+          Tip: Drag directly on the screen preview to adjust framing, or scroll on it to zoom.
+        </div>
+
+        <progress id="bleProgress" max="100" value="0" style="width:100%;height:8px;" hidden></progress>
+
+        <div class="stage-footer">
+          <div id="toastMsg" class="toast">Ready.</div>
+          <div class="pill-row">
+            <button id="btnSaveGallery" type="button" disabled>Save to Gallery</button>
+            <a id="downloadLink" download="blu-eink-preview.png" style="text-decoration:none" hidden>
+              <button type="button">Download PNG</button>
+            </a>
+            <button id="btnSendBle" type="button" disabled title="Send directly via Web Bluetooth (hold SW1 2s on boot to enable BLE)">
+              Send via Bluetooth
+            </button>
+            <button id="btnSend" type="button" class="primary" disabled>Send to E-Ink</button>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Settings & Direct Device Modal (Light-Dismiss) -->
+  <dialog id="settingsDialog" closedby="any" aria-labelledby="settingsTitle">
+    <div class="dlg-body">
+      <div class="dlg-head">
+        <h2 id="settingsTitle">Device &amp; Studio Settings</h2>
+        <form method="dialog"><button type="submit" class="sm">Close</button></form>
+      </div>
+
+      <div class="field">
+        <label>ESP32-S3 Pull Server URL (configured on device)</label>
+        <div class="code-row">
+          <div id="pullUrlBox" class="code-box">{{ pull_server_url }}</div>
+          <button id="btnCopyPullUrl" type="button" class="sm">Copy</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="hostInput">E-Ink IP / Hostname (optional — enables instant push when awake)</label>
+        <div class="code-row">
+          <input id="hostInput" type="text" placeholder="192.168.1.70" />
+          <button id="btnPingDevice" type="button" class="sm">Check HTTP</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Screen Maintenance</label>
+        <div class="pill-row">
+          <button id="btnQueueClear" type="button" class="sm">Queue Clear White (Pull/Push)</button>
+          <button id="btnHttpSleep" type="button" class="sm">Force Deep Sleep (if awake)</button>
+        </div>
+      </div>
+
+      <details class="fold">
+        <summary>Configure Wi-Fi &amp; Pull URL via Bluetooth</summary>
+        <div class="fold-body">
+          <div class="field">
+            <label for="bleSsid">Wi-Fi SSID</label>
+            <input id="bleSsid" type="text" placeholder="Your 2.4 GHz Wi-Fi name" />
+          </div>
+          <div class="field">
+            <label for="blePass">Wi-Fi Password</label>
+            <input id="blePass" type="password" placeholder="Wi-Fi password" />
+          </div>
+          <div class="field">
+            <label for="blePullUrl">Pull Server URL</label>
+            <input id="blePullUrl" type="text" value="{{ pull_server_url }}" />
+          </div>
+          <div class="pill-row">
+            <button id="btnBleSaveCfg" type="button" class="sm primary">Save via Bluetooth</button>
+            <button id="btnBleClear" type="button" class="sm">Clear White via BLE</button>
+          </div>
+        </div>
+      </details>
+
+      <div class="field">
+        <label>Studio Color Theme</label>
+        <div class="pill-row" id="themeButtons">
+          <button type="button" class="sm" data-scheme="light dark">System Default</button>
+          <button type="button" class="sm" data-scheme="light">Light</button>
+          <button type="button" class="sm" data-scheme="dark">Dark</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    // Studio state
+    let activeTab = "photo";
+    let currentFile = null;
+    let imageTurn = 0;
+    let panX = 0.0;
+    let panY = 0.0;
+    let bgColor = "white";
+    let cardKind = "badge";
+    let cardAccent = "red";
+    let viewMode = "dithered"; // dithered | original
+    let lastPreviewUrl = "";
+    let lastOriginalUrl = "";
+    let previewTimer = null;
+
+    // 1. Light-dismiss fallback for <dialog closedby="any">
+    const dlg = $("settingsDialog");
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      dlg.addEventListener("click", (event) => {
+        if (event.target !== dlg) return;
+        const r = dlg.getBoundingClientRect();
+        const inside = r.top <= event.clientY && event.clientY <= r.top + r.height &&
+                       r.left <= event.clientX && event.clientX <= r.left + r.width;
+        if (!inside) dlg.close();
+      });
+    }
+    $("btnOpenSettings").addEventListener("click", () => dlg.showModal());
+
+    // 2. Theme selector (Modern Web Guidance tri-state)
+    function syncThemeUI() {
+      const cur = document.querySelector('meta[name="color-scheme"]').content || "light dark";
+      for (const btn of $("themeButtons").querySelectorAll("button")) {
+        btn.classList.toggle("active-pill", btn.dataset.scheme === cur);
+      }
+    }
+    $("themeButtons").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-scheme]");
+      if (!btn) return;
+      const val = btn.dataset.scheme;
+      document.querySelector('meta[name="color-scheme"]').content = val;
+      try {
+        if (val === "light dark") localStorage.removeItem("color-scheme");
+        else localStorage.setItem("color-scheme", val);
+      } catch (_) {}
+      syncThemeUI();
+    });
+    window.addEventListener("storage", (e) => {
+      if (e.key === "color-scheme") {
+        document.querySelector('meta[name="color-scheme"]').content = e.newValue ?? "light dark";
+        syncThemeUI();
+      }
+    });
+    syncThemeUI();
+
+    // Host persistence
+    $("hostInput").value = localStorage.getItem("blu_eink_host") || "192.168.1.70";
+    $("hostInput").addEventListener("input", () => {
+      localStorage.setItem("blu_eink_host", $("hostInput").value.trim());
+    });
+
+    $("btnCopyPullUrl").addEventListener("click", async () => {
+      await navigator.clipboard.writeText($("pullUrlBox").textContent.trim());
+      $("btnCopyPullUrl").textContent = "Copied!";
+      setTimeout(() => ($("btnCopyPullUrl").textContent = "Copy"), 1500);
+    });
+
+    function setToast(msg, kind = "") {
+      const el = $("toastMsg");
+      el.textContent = msg;
+      el.className = "toast" + (kind ? " " + kind : "");
+    }
+
+    // 3. Accessible Tabs (selection follows focus + hidden="until-found" + beforematch)
+    const tabs = Array.from(document.querySelectorAll('#studioTablist [role="tab"]'));
+    const panels = tabs.map((t) => document.querySelector(`[aria-labelledby="${t.id}"]`));
+
+    function selectTab(targetTab) {
+      tabs.forEach((tab, i) => {
+        const selected = tab === targetTab;
+        tab.setAttribute("aria-selected", String(selected));
+        tab.toggleAttribute("focusgroupstart", selected);
+        if (selected) panels[i].removeAttribute("hidden");
+        else panels[i].setAttribute("hidden", "until-found");
+      });
+      activeTab = targetTab.id.replace("tab-", "");
+      $("panHint").hidden = !(activeTab === "photo" && currentFile);
+      $("screenBox").classList.toggle("pannable", activeTab === "photo" && !!currentFile);
+      if (activeTab === "card") schedulePreview();
+      if (activeTab === "gallery") loadGallery();
+      if (activeTab === "photo" && currentFile) schedulePreview();
+    }
+
+    tabs.forEach((tab, i) => {
+      tab.addEventListener("click", () => selectTab(tab));
+      tab.addEventListener("focus", () => {
+        if (tab.getAttribute("aria-selected") !== "true") selectTab(tab);
+      });
+      panels[i].addEventListener("beforematch", () => selectTab(tab));
+    });
+
+    if (!Object.hasOwn(HTMLElement.prototype, "focusGroup")) {
+      $("studioTablist").addEventListener("keydown", (e) => {
+        const idx = tabs.indexOf(document.activeElement);
+        if (idx < 0) return;
+        let next = -1;
+        if (e.key === "ArrowRight") next = (idx + 1) % tabs.length;
+        else if (e.key === "ArrowLeft") next = (idx - 1 + tabs.length) % tabs.length;
+        else if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = tabs.length - 1;
+        if (next >= 0) {
+          e.preventDefault();
+          tabs[next].focus();
+        }
+      });
+    }
+
+    // 4. Photo Studio inputs, clipboard paste, drag-pan & wheel-zoom
+    function applyPreviewResult(data) {
+      lastPreviewUrl = data.preview_data_url;
+      lastOriginalUrl = data.original_data_url || data.preview_data_url;
+      const isPortrait = data.height > data.width;
+      $("bezel").classList.toggle("portrait", isPortrait);
+      $("bezel").classList.toggle("landscape", !isPortrait);
+
+      $("previewImg").src = viewMode === "original" ? lastOriginalUrl : lastPreviewUrl;
+      $("previewImg").hidden = false;
+      $("emptyState").hidden = true;
+
+      const orientLabel = isPortrait ? "Portrait" : "Landscape";
+      $("canvasMeta").textContent =
+        `${data.width} × ${data.height} (${orientLabel}) · ${data.payload_bytes.toLocaleString()} B`;
+
+      $("downloadLink").href = lastPreviewUrl;
+      $("downloadLink").hidden = false;
+      $("btnSend").disabled = false;
+      $("btnSendBle").disabled = false;
+      $("btnSaveGallery").disabled = false;
+      $("panHint").hidden = !(activeTab === "photo" && currentFile);
+      $("screenBox").classList.toggle("pannable", activeTab === "photo" && !!currentFile);
+    }
+
+    function buildPhotoFormData() {
+      const fd = new FormData();
+      fd.append("image", currentFile);
+      fd.append("host", $("hostInput").value.trim());
+      fd.append("sleep_sec", $("scheduleSelect").value);
+      fd.append("mode", $("mode").value);
+      fd.append("fit", $("fit").value);
+      fd.append("orientation", $("orientation").value);
+      fd.append("image_turn", String(imageTurn));
+      fd.append("dither", $("dither").value);
+      fd.append("zoom", $("zoom").value);
+      fd.append("pan_x", panX.toFixed(3));
+      fd.append("pan_y", panY.toFixed(3));
+      fd.append("bg_color", bgColor);
+      fd.append("brightness", $("brightness").value);
+      fd.append("contrast", $("contrast").value);
+      fd.append("saturation", $("saturation").value);
+      fd.append("sharpness", $("sharpness").value);
+      fd.append("caption", $("caption").value);
+      fd.append("caption_pos", $("captionPos").value);
+      fd.append("caption_theme", $("captionTheme").value);
+      return fd;
+    }
+
+    function buildCardPayload() {
+      return {
+        kind: cardKind,
+        orientation: $("cardOrientation").value,
+        mode: $("cardMode").value,
+        dither: "none",
+        accent: cardAccent,
+        org: $("badgeOrg").value,
+        title: cardKind === "memo" ? $("memoTitle").value : $("badgeTitle").value,
+        subtitle: $("badgeSub").value,
+        footer: $("badgeFoot").value,
+        body: $("memoBody").value,
+        event_title: $("calEventTitle").value,
+        event_date: $("calEventDate").value,
+        auto_daily_calendar: $("calAutoDaily").checked,
+        host: $("hostInput").value.trim(),
+        sleep_sec: Number($("scheduleSelect").value),
+      };
+    }
+
+    async function refreshPreview() {
+      if (activeTab === "photo") {
+        if (!currentFile) return;
+        try {
+          const res = await fetch("/api/preview", { method: "POST", body: buildPhotoFormData() });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Preview failed");
+          applyPreviewResult(data);
+          updateResetVisibility();
+        } catch (err) {
+          setToast(err.message, "err");
+        }
+      } else if (activeTab === "card") {
+        try {
+          const res = await fetch("/api/template/preview", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(buildCardPayload()),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Card preview failed");
+          applyPreviewResult(data);
+        } catch (err) {
+          setToast(err.message, "err");
+        }
+      }
+    }
+
+    function schedulePreview(delay = 110) {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(refreshPreview, delay);
+    }
+
+    function selectFile(file) {
+      if (!file) return;
+      currentFile = file;
+      imageTurn = 0;
+      panX = 0;
+      panY = 0;
+      $("fileName").textContent = file.name;
+      if (activeTab !== "photo") selectTab($("tab-photo"));
+      setToast(`Loaded ${file.name}`);
+      refreshPreview();
+    }
+
+    // Dropzone, Page-wide Drop & Paste anywhere
+    const dz = $("dropzone");
+    dz.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("fileInput").click(); }
+    });
+    $("fileInput").addEventListener("change", (e) => {
+      if (e.target.files && e.target.files[0]) {
+        selectFile(e.target.files[0]);
+        e.target.value = "";
+      }
+    });
+    window.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dz.classList.add("over");
+    });
+    window.addEventListener("dragleave", (e) => {
+      if (e.relatedTarget === null) dz.classList.remove("over");
+    });
+    window.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dz.classList.remove("over");
+      if (e.dataTransfer?.files?.[0]) selectFile(e.dataTransfer.files[0]);
+    });
+    window.addEventListener("paste", (e) => {
+      const items = e.clipboardData?.items || [];
+      for (const item of items) {
+        if (item.type.startsWith("image/")) {
+          const f = item.getAsFile();
+          if (f) selectFile(new File([f], "pasted-image.png", { type: f.type }));
+          break;
+        }
+      }
+    });
+
+    // Source 90 deg rotation buttons
+    $("btnTurnCCW").addEventListener("click", () => { imageTurn = (imageTurn - 90 + 360) % 360; schedulePreview(30); });
+    $("btnTurnCW").addEventListener("click", () => { imageTurn = (imageTurn + 90) % 360; schedulePreview(30); });
+
+    // Interactive Drag-to-Pan and Wheel-to-Zoom on the screen preview
+    let dragging = false;
+    let dragStart = { x: 0, y: 0, px: 0, py: 0 };
+    const screenBox = $("screenBox");
+
+    screenBox.addEventListener("pointerdown", (e) => {
+      if (activeTab !== "photo" || !currentFile) return;
+      dragging = true;
+      screenBox.setPointerCapture(e.pointerId);
+      dragStart = { x: e.clientX, y: e.clientY, px: panX, py: panY };
+    });
+    screenBox.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const rect = screenBox.getBoundingClientRect();
+      const dx = (e.clientX - dragStart.x) / Math.max(80, rect.width * 0.45);
+      const dy = (e.clientY - dragStart.y) / Math.max(80, rect.height * 0.45);
+      panX = Math.max(-1, Math.min(1, dragStart.px - dx));
+      panY = Math.max(-1, Math.min(1, dragStart.py - dy));
+      schedulePreview(70);
+    });
+    screenBox.addEventListener("pointerup", () => { dragging = false; });
+    screenBox.addEventListener("wheel", (e) => {
+      if (activeTab !== "photo" || !currentFile) return;
+      e.preventDefault();
+      const cur = Number($("zoom").value);
+      const next = Math.max(0.5, Math.min(3.0, cur + (e.deltaY < 0 ? 0.08 : -0.08)));
+      $("zoom").value = next.toFixed(2);
+      $("valZoom").textContent = `${next.toFixed(2)}×`;
+      schedulePreview(60);
+    }, { passive: false });
+
+    // 1-Click E-Ink Presets
+    const PRESETS = {
+      natural: { mode: "qual", dither: "floyd", brightness: 1.0, contrast: 1.0, saturation: 1.0, sharpness: 1.0 },
+      vivid:   { mode: "qual", dither: "floyd", brightness: 1.05, contrast: 1.15, saturation: 1.35, sharpness: 1.3 },
+      poster:  { mode: "qual", dither: "halftone", brightness: 1.05, contrast: 1.25, saturation: 1.4, sharpness: 1.4 },
+      bw:      { mode: "mono", dither: "floyd", brightness: 1.05, contrast: 1.35, saturation: 0.0, sharpness: 1.5 },
+    };
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".preset-btn").forEach((b) => b.classList.toggle("active-pill", b === btn));
+        const p = PRESETS[btn.dataset.preset];
+        $("mode").value = p.mode;
+        $("dither").value = p.dither;
+        $("brightness").value = p.brightness; $("valBrightness").textContent = p.brightness.toFixed(2);
+        $("contrast").value = p.contrast;     $("valContrast").textContent = p.contrast.toFixed(2);
+        $("saturation").value = p.saturation; $("valSaturation").textContent = p.saturation.toFixed(2);
+        $("sharpness").value = p.sharpness;   $("valSharpness").textContent = p.sharpness.toFixed(2);
+        schedulePreview(30);
+      });
+    });
+
+    // Background & Card Swatches
+    $("bgSwatches").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-bg]");
+      if (!b) return;
+      bgColor = b.dataset.bg;
+      $("bgSwatches").querySelectorAll(".swatch").forEach((s) => s.setAttribute("aria-pressed", String(s === b)));
+      schedulePreview(30);
+    });
+    $("cardSwatches").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-accent]");
+      if (!b) return;
+      cardAccent = b.dataset.accent;
+      $("cardSwatches").querySelectorAll(".swatch").forEach((s) => s.setAttribute("aria-pressed", String(s === b)));
+      schedulePreview(40);
+    });
+
+    // Photo form change listeners
+    for (const id of ["orientation", "fit", "mode", "dither", "captionPos", "captionTheme"]) {
+      $(id).addEventListener("change", () => schedulePreview(30));
+    }
+    $("caption").addEventListener("input", () => schedulePreview(180));
+    for (const [id, lbl, suffix] of [
+      ["zoom", "valZoom", "×"],
+      ["brightness", "valBrightness", ""],
+      ["contrast", "valContrast", ""],
+      ["saturation", "valSaturation", ""],
+      ["sharpness", "valSharpness", ""],
+    ]) {
+      $(id).addEventListener("input", () => {
+        $(lbl).textContent = Number($(id).value).toFixed(2) + suffix;
+        schedulePreview(80);
+      });
+    }
+
+    function updateResetVisibility() {
+      const changed =
+        panX !== 0 || panY !== 0 || imageTurn !== 0 ||
+        Number($("zoom").value) !== 1 ||
+        Number($("brightness").value) !== 1 ||
+        Number($("contrast").value) !== 1 ||
+        Number($("saturation").value) !== 1 ||
+        Number($("sharpness").value) !== 1;
+      $("btnResetCrop").hidden = !changed;
+    }
+
+    $("btnResetCrop").addEventListener("click", () => {
+      panX = 0; panY = 0; imageTurn = 0;
+      $("zoom").value = "1.0";       $("valZoom").textContent = "1.00×";
+      $("brightness").value = "1.0"; $("valBrightness").textContent = "1.00";
+      $("contrast").value = "1.0";   $("valContrast").textContent = "1.00";
+      $("saturation").value = "1.0"; $("valSaturation").textContent = "1.00";
+      $("sharpness").value = "1.0";  $("valSharpness").textContent = "1.00";
+      schedulePreview(30);
+    });
+
+    // Card Maker listeners
+    document.querySelectorAll(".card-kind-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".card-kind-btn").forEach((b) => b.classList.toggle("active-pill", b === btn));
+        cardKind = btn.dataset.kind;
+        $("fieldsBadge").hidden = cardKind !== "badge";
+        $("fieldsMemo").hidden = cardKind !== "memo";
+        $("fieldsCalendar").hidden = cardKind !== "calendar";
+        $("cardOrientation").value = cardKind === "badge" ? "landscape" : "portrait";
+        schedulePreview(30);
+      });
+    });
+    for (const id of [
+      "cardOrientation", "cardMode", "badgeOrg", "badgeTitle", "badgeSub", "badgeFoot",
+      "memoTitle", "memoBody", "calEventTitle", "calEventDate", "calAutoDaily"
+    ]) {
+      $(id).addEventListener("input", () => schedulePreview(120));
+      $(id).addEventListener("change", () => schedulePreview(40));
+    }
+
+    // View mode toggles (Dithered vs Original, 1:1 Pixels)
+    $("btnViewDithered").addEventListener("click", () => {
+      viewMode = "dithered";
+      $("btnViewDithered").classList.add("active-pill");
+      $("btnViewOriginal").classList.remove("active-pill");
+      if (lastPreviewUrl) $("previewImg").src = lastPreviewUrl;
+    });
+    $("btnViewOriginal").addEventListener("click", () => {
+      viewMode = "original";
+      $("btnViewOriginal").classList.add("active-pill");
+      $("btnViewDithered").classList.remove("active-pill");
+      if (lastOriginalUrl) $("previewImg").src = lastOriginalUrl;
+    });
+    $("btnPixel1x").addEventListener("click", () => {
+      const on = $("bezel").classList.toggle("pixel-1x");
+      $("btnPixel1x").classList.toggle("active-pill", on);
+    });
+
+    // Show currently queued active frame on server
+    $("btnShowActive").addEventListener("click", async () => {
+      const url = `/api/active_preview.png?t=${Date.now()}`;
+      const res = await fetch(url);
+      if (!res.ok) {
+        setToast("No active frame queued on server yet.", "warn");
+        return;
+      }
+      lastPreviewUrl = url;
+      lastOriginalUrl = url;
+      $("previewImg").src = url;
+      $("previewImg").hidden = false;
+      $("emptyState").hidden = true;
+      setToast("Showing currently queued Pull Server frame.");
+    });
+
+    // 5. Smart Send to E-Ink & Save to Gallery
+    async function postCurrentFrame(endpoint) {
+      if (activeTab === "card") {
+        return fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(buildCardPayload()),
+        });
+      }
+      if (!currentFile) throw new Error("Choose a photo or switch to Card Maker first.");
+      return fetch(endpoint, { method: "POST", body: buildPhotoFormData() });
+    }
+
+    $("btnSend").addEventListener("click", async () => {
+      $("btnSend").disabled = true;
+      setToast("Preparing & sending frame to E-Ink…");
+      try {
+        const res = await postCurrentFrame("/api/send");
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || "Send failed");
+        if (d.delivered === "pushed_live") {
+          const sec = ((d.push_info?.refresh_ms || 0) / 1000).toFixed(1);
+          setToast(`Displayed live on E-Ink (${d.mode}, ${sec}s)!`, "ok");
+        } else {
+          setToast(`Queued for Wi-Fi Pull (${d.mode}) — tap SW1 on E-Ink to refresh now, or wait for auto-wake!`, "ok");
+        }
+        pollTelemetry();
+      } catch (err) {
+        setToast(err.message, "err");
+      } finally {
+        $("btnSend").disabled = false;
+      }
+    });
+
+    $("btnSaveGallery").addEventListener("click", async () => {
+      $("btnSaveGallery").disabled = true;
+      try {
+        const res = await postCurrentFrame("/api/gallery/save");
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || "Save failed");
+        setToast(`Saved "${d.item.title}" to Gallery!`, "ok");
+        if (activeTab === "gallery") loadGallery();
+      } catch (err) {
+        setToast(err.message, "err");
+      } finally {
+        $("btnSaveGallery").disabled = false;
+      }
+    });
+
+    // 5b. Web Bluetooth (NimBLE GATT) Image Push & Setup
+    const BLE_SVC_UUID  = "4e490001-b5a3-f393-e0a9-e50e24dcca9e";
+    const BLE_CTRL_UUID = "4e490002-b5a3-f393-e0a9-e50e24dcca9e";
+    const BLE_DATA_UUID = "4e490003-b5a3-f393-e0a9-e50e24dcca9e";
+
+    let bleDevice = null;
+    let bleCtrlChr = null;
+    let bleDataChr = null;
+    let bleNotifyWaiter = null;
+    const textEnc = new TextEncoder();
+    const textDec = new TextDecoder();
+
+    function waitForBleNotify(predicate, timeoutMs = 45000) {
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          bleNotifyWaiter = null;
+          reject(new Error("Bluetooth response timed out"));
+        }, timeoutMs);
+        bleNotifyWaiter = (msg) => {
+          if (msg.startsWith("ERR:")) {
+            clearTimeout(timer);
+            bleNotifyWaiter = null;
+            reject(new Error(`Device error: ${msg}`));
+          } else if (predicate(msg)) {
+            clearTimeout(timer);
+            bleNotifyWaiter = null;
+            resolve(msg);
+          }
+        };
+      });
+    }
+
+    async function ensureBleConnected() {
+      if (!navigator.bluetooth) {
+        throw new Error("Web Bluetooth requires Chrome or Edge on http://127.0.0.1:5050");
+      }
+      if (bleDevice?.gatt?.connected && bleCtrlChr && bleDataChr) {
+        return;
+      }
+      setToast("Select 'Blu-Eink-3.7' in the Bluetooth picker (hold SW1 2s at boot to advertise)…");
+      bleDevice = await navigator.bluetooth.requestDevice({
+        filters: [{ services: [BLE_SVC_UUID] }, { namePrefix: "Blu-Eink" }],
+        optionalServices: [BLE_SVC_UUID],
+      });
+      const server = await bleDevice.gatt.connect();
+      const svc = await server.getPrimaryService(BLE_SVC_UUID);
+      bleCtrlChr = await svc.getCharacteristic(BLE_CTRL_UUID);
+      bleDataChr = await svc.getCharacteristic(BLE_DATA_UUID);
+      await bleCtrlChr.startNotifications();
+      bleCtrlChr.addEventListener("characteristicvaluechanged", (e) => {
+        const msg = textDec.decode(e.target.value);
+        if (bleNotifyWaiter) bleNotifyWaiter(msg);
+      });
+    }
+
+    $("btnSendBle").addEventListener("click", async () => {
+      $("btnSendBle").disabled = true;
+      const prog = $("bleProgress");
+      try {
+        await ensureBleConnected();
+        setToast("Encoding image for Bluetooth…");
+        const res = await postCurrentFrame("/api/build_raw");
+        if (!res.ok) throw new Error((await res.json()).error || "Build failed");
+        const mode = res.headers.get("X-Frame-Mode") || "qual";
+        const bytes = new Uint8Array(await res.arrayBuffer());
+
+        const readyP = waitForBleNotify((m) => m === "READY", 10000);
+        await bleCtrlChr.writeValueWithResponse(textEnc.encode(`START:${mode}:${bytes.length}`));
+        await readyP;
+
+        prog.hidden = false;
+        prog.value = 0;
+        const CHUNK = 240;
+        let sent = 0;
+        let pkt = 0;
+        setToast(`Sending ${(bytes.length / 1024).toFixed(0)} KB over Bluetooth…`);
+
+        while (sent < bytes.length) {
+          const slice = bytes.subarray(sent, Math.min(sent + CHUNK, bytes.length));
+          // Sync with response every 24 packets so NimBLE RX buffers never overflow
+          if (pkt % 24 === 23 || sent + slice.length >= bytes.length) {
+            await bleDataChr.writeValueWithResponse(slice);
+          } else {
+            await bleDataChr.writeValueWithoutResponse(slice);
+          }
+          sent += slice.length;
+          pkt++;
+          const pct = Math.round((sent / bytes.length) * 100);
+          if (pct !== prog.value) {
+            prog.value = pct;
+            setToast(`Uploading via Bluetooth… ${pct}%`);
+          }
+        }
+
+        setToast("Transfer complete — refreshing E-Ink display (15–35s)…");
+        const doneP = waitForBleNotify((m) => m.startsWith("DONE:"), 90000);
+        await bleCtrlChr.writeValueWithResponse(textEnc.encode("COMMIT"));
+        const doneMsg = await doneP;
+        const sec = (Number(doneMsg.split(":")[1] || 0) / 1000).toFixed(1);
+        setToast(`Updated via Bluetooth (${mode}) in ${sec}s!`, "ok");
+      } catch (err) {
+        setToast(err.message, "err");
+      } finally {
+        prog.hidden = true;
+        $("btnSendBle").disabled = false;
+      }
+    });
+
+    $("btnBleSaveCfg").addEventListener("click", async () => {
+      try {
+        await ensureBleConnected();
+        const ssid = $("bleSsid").value.trim();
+        const pass = $("blePass").value;
+        const url = $("blePullUrl").value.trim();
+        const sec = $("scheduleSelect").value || "3600";
+        const savedP = waitForBleNotify((m) => m === "SAVED", 8000);
+        await bleCtrlChr.writeValueWithResponse(textEnc.encode(`CONFIG:${ssid}\t${pass}\t${url}\t${sec}`));
+        await savedP;
+        dlg.close();
+        setToast("Wi-Fi & Pull URL saved via Bluetooth! E-Ink is rebooting.", "ok");
+      } catch (err) {
+        setToast(err.message, "err");
+      }
+    });
+
+    $("btnBleClear").addEventListener("click", async () => {
+      try {
+        await ensureBleConnected();
+        dlg.close();
+        setToast("Clearing E-Ink to white via Bluetooth…");
+        const doneP = waitForBleNotify((m) => m.startsWith("DONE:"), 60000);
+        await bleCtrlChr.writeValueWithResponse(textEnc.encode("CLEAR"));
+        await doneP;
+        setToast("Cleared screen to white via Bluetooth!", "ok");
+      } catch (err) {
+        setToast(err.message, "err");
+      }
+    });
+
+    // 6. Gallery & Playlist Management
+    async function loadGallery() {
+      const res = await fetch("/api/gallery");
+      const d = await res.json();
+      const items = d.items || [];
+      const grid = $("galleryGrid");
+      grid.innerHTML = "";
+      $("galleryEmpty").hidden = items.length > 0;
+
+      for (const it of items) {
+        const card = document.createElement("div");
+        card.className = "gal-item";
+        card.innerHTML = `
+          <div class="gal-thumb"><img src="/api/gallery/${it.id}/preview.png" alt="" loading="lazy" /></div>
+          <div class="gal-title" title="${it.title}">${it.title}</div>
+          <div style="font-size:0.72rem;color:var(--muted)">${it.width}×${it.height} · ${it.mode}</div>
+          <div class="gal-actions">
+            <button type="button" data-act="send" title="Send to E-Ink">Send</button>
+            <button type="button" data-act="star" class="${it.in_playlist ? "active-pill" : ""}" title="Include in Auto-Rotate Playlist">
+              ${it.in_playlist ? "★ In List" : "☆ List"}
+            </button>
+            <button type="button" data-act="del" title="Delete">✕</button>
+          </div>
+        `;
+        card.addEventListener("click", async (e) => {
+          const btn = e.target.closest("button[data-act]");
+          if (!btn) return;
+          const act = btn.dataset.act;
+          if (act === "send") {
+            setToast(`Activating "${it.title}"…`);
+            const r = await fetch(`/api/gallery/${it.id}/activate`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ host: $("hostInput").value.trim() }),
+            });
+            const jr = await r.json();
+            if (r.ok) {
+              $("previewImg").src = `/api/gallery/${it.id}/preview.png`;
+              $("previewImg").hidden = false;
+              $("emptyState").hidden = true;
+              setToast(
+                jr.delivered === "pushed_live"
+                  ? `Displayed "${it.title}" live!`
+                  : `Queued "${it.title}" — tap SW1 or wait for wake!`,
+                "ok"
+              );
+              pollTelemetry();
+            }
+          } else if (act === "star") {
+            await fetch(`/api/gallery/${it.id}/playlist`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ in_playlist: !it.in_playlist }),
+            });
+            loadGallery();
+            pollTelemetry();
+          } else if (act === "del") {
+            await fetch(`/api/gallery/${it.id}`, { method: "DELETE" });
+            loadGallery();
+            pollTelemetry();
+          }
+        });
+        grid.appendChild(card);
+      }
+    }
+
+    // Schedule & Pull Behavior controls
+    $("scheduleSelect").addEventListener("change", async () => {
+      const sec = Number($("scheduleSelect").value);
+      await fetch("/api/schedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sleep_sec: sec }),
+      });
+      setToast("Updated auto-wake schedule (applies on next E-Ink wake).", "ok");
+      pollTelemetry();
+    });
+
+    $("pullSourceSelect").addEventListener("change", async () => {
+      const src = $("pullSourceSelect").value;
+      await fetch("/api/schedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pull_source: src }),
+      });
+      setToast(`Wi-Fi Pull mode set to: ${$("pullSourceSelect").selectedOptions[0].text}`, "ok");
+      pollTelemetry();
+    });
+
+    // Settings dialog actions
+    $("btnPingDevice").addEventListener("click", async () => {
+      const host = $("hostInput").value.trim();
+      if (!host) return;
+      setToast(`Checking ${host}…`);
+      const res = await fetch(`/api/status?host=${encodeURIComponent(host)}`);
+      const d = await res.json();
+      if (d.online) {
+        setToast(`E-Ink is AWAKE at ${d.ip} (Bat ${d.battery_pct}%, ${d.battery_mv} mV)!`, "ok");
+      } else {
+        setToast(`E-Ink is currently in Deep Sleep (normal for Wi-Fi Pull — tap SW1 to wake).`, "warn");
+      }
+    });
+
+    $("btnQueueClear").addEventListener("click", async () => {
+      const res = await fetch("/api/queue_clear", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ host: $("hostInput").value.trim() }),
+      });
+      const d = await res.json();
+      if (res.ok) {
+        dlg.close();
+        setToast(
+          d.delivered === "pushed_live"
+            ? "Screen cleared to white!"
+            : "Clear White queued — tap SW1 or wait for next wake!",
+          "ok"
+        );
+        pollTelemetry();
+      }
+    });
+
+    $("btnHttpSleep").addEventListener("click", async () => {
+      const host = $("hostInput").value.trim();
+      const res = await fetch("/api/device/sleep", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ host }),
+      });
+      const d = await res.json();
+      if (res.ok) {
+        dlg.close();
+        setToast("E-Ink entered deep sleep.", "ok");
+      } else {
+        setToast(d.error || "Already sleeping.", "warn");
+      }
+    });
+
+    // 7. Live Telemetry Bar Updater
+    function fmtDuration(sec) {
+      if (sec < 60) return `${sec}s`;
+      if (sec < 3600) return `${Math.round(sec / 60)}m`;
+      const h = Math.floor(sec / 3600);
+      const m = Math.round((sec % 3600) / 60);
+      return m > 0 ? `${h}h ${m}m` : `${h}h`;
+    }
+
+    async function pollTelemetry() {
+      try {
+        const res = await fetch("/api/pull_status");
+        const d = await res.json();
+        const cfg = d.config || {};
+        const dev = d.device || {};
+        const frame = d.frame || {};
+        const now = d.server_now || Math.floor(Date.now() / 1000);
+
+        if (cfg.sleep_sec && $("scheduleSelect").querySelector(`option[value="${cfg.sleep_sec}"]`)) {
+          $("scheduleSelect").value = String(cfg.sleep_sec);
+        }
+        if (cfg.pull_source) {
+          $("pullSourceSelect").value = cfg.pull_source;
+        }
+
+        if (dev.seen_at) {
+          const ago = Math.max(0, now - dev.seen_at);
+          const interval = dev.sleep_sec_assigned || cfg.sleep_sec || 3600;
+          const nextIn = Math.max(0, interval - ago);
+
+          $("deviceStateChip").className = "chip ok";
+          $("deviceStateText").textContent =
+            nextIn > 0
+              ? `Sleeping · Checked ${fmtDuration(ago)} ago · Next ~${fmtDuration(nextIn)}`
+              : `Due to wake soon (last seen ${fmtDuration(ago)} ago)`;
+
+          if (dev.bat_pct != null && dev.bat_mv != null) {
+            $("batteryChip").hidden = false;
+            $("batteryChip").textContent = `Bat ${dev.bat_pct}% (${(dev.bat_mv / 1000).toFixed(2)}V) · ${dev.rssi} dBm`;
+          }
+        }
+
+        if (cfg.pull_source === "playlist") {
+          $("syncChip").hidden = false;
+          $("syncChip").className = "chip ok";
+          $("syncChip").textContent = `Playlist Auto-Rotate (${d.playlist_count || 0} starred)`;
+        } else if (cfg.pull_source === "live_calendar") {
+          $("syncChip").hidden = false;
+          $("syncChip").className = "chip ok";
+          $("syncChip").textContent = "Live Daily Calendar";
+        } else if (frame.version) {
+          $("syncChip").hidden = false;
+          const synced = dev.synced_version && dev.synced_version === frame.version;
+          $("syncChip").className = synced ? "chip ok" : "chip warn";
+          $("syncChip").textContent = synced ? "✓ Displayed on E-Ink" : "⏳ Queued for Next Wake / SW1";
+        }
+      } catch (_) {}
+    }
+
+    pollTelemetry();
+    setInterval(pollTelemetry, 10000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "hal_epd_370.c"
+        "battery.c"
+        "wifi_manager.c"
+        "http_server.c"
+        "wifi_pull.c"
+        "ble_service.c"
+    INCLUDE_DIRS "."
+    REQUIRES
+        bt
+        driver
+        esp_adc
+        esp_http_client
+        esp_http_server
+        esp_netif
+        esp_timer
+        esp_wifi
+        json
+        nvs_flash
+)

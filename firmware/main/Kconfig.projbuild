@@ -1,0 +1,54 @@
+menu "Blu-Eink Configuration"
+
+    config EINK_WIFI_SSID
+        string "Default Wi-Fi SSID"
+        default ""
+        help
+            Default Wi-Fi SSID. Leave empty to start in SoftAP setup mode (Blu-Eink-Setup)
+            or configure later via http://192.168.4.1.
+
+    config EINK_WIFI_PASSWORD
+        string "Default Wi-Fi Password"
+        default ""
+        help
+            Default Wi-Fi password.
+
+    config EINK_PULL_URL
+        string "Pull Frame Server Base URL (e.g. http://192.168.1.100:5050)"
+        default ""
+        help
+            Base URL of the Python Frame Server for Wi-Fi Pull mode.
+            When set, the ESP32-S3 wakes on timer/button, checks /frame/meta,
+            downloads /frame/latest if changed, refreshes the EPD, and enters deep sleep.
+
+    config EINK_PULL_INTERVAL_SEC
+        int "Wi-Fi Pull deep-sleep interval (seconds)"
+        default 3600
+        range 30 86400
+        help
+            How long to deep sleep between automatic Wi-Fi Pull checks (default 3600 = 1 hour).
+            Can also be overridden dynamically by the server's /frame/meta response.
+
+    config EINK_HOSTNAME
+        string "Device Hostname"
+        default "blu-eink"
+        help
+            DHCP hostname for the device.
+
+    config EINK_IDLE_SLEEP_SEC
+        int "Setup/Push mode idle deep-sleep timeout (seconds, 0 = stay awake)"
+        default 300
+        range 0 86400
+        help
+            Seconds of HTTP inactivity before deep sleep when in Push/Setup mode.
+
+    config EINK_BAT_DIVIDER_X100
+        int "Battery ADC divider ratio x100 (R15=100k/R17=200k => 150 = 1.50x)"
+        default 150
+        range 100 500
+        help
+            Voltage divider multiplier applied to GPIO4 ADC reading.
+            Schematic uses R15=100k (BAT+ to node) and R17=200k (node to GND),
+            giving V_ADC = (2/3) * V_BAT -> multiplier 1.50x (150).
+
+endmenu

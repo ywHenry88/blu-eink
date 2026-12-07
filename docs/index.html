@@ -1,0 +1,1323 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <link rel="manifest" href="manifest.json" />
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content =
+        localStorage.getItem("color-scheme") ?? "light dark";
+    } catch (_) {}
+  </script>
+  <title>3.7" Blu-Eink Mobile BLE Studio</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      &:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+      &:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+
+      --bg: light-dark(#f3f5f8, #0e1116);
+      --surface: light-dark(#ffffff, #171b22);
+      --surface-2: light-dark(#f8fafc, #1f242e);
+      --border: light-dark(#dbe0e8, #2b3240);
+      --text: light-dark(#14181f, #eef2f7);
+      --muted: light-dark(#596373, #96a1b3);
+      --accent: light-dark(#1d4ed8, #60a5fa);
+      --accent-strong: light-dark(#1e40af, #3b82f6);
+      --ok: light-dark(#15803d, #4ade80);
+      --warn: light-dark(#b45309, #fbbf24);
+      --err: light-dark(#b91c1c, #f87171);
+      --bezel: light-dark(#fcfcfd, #e6e9ef);
+      --radius: 14px;
+      --radius-sm: 10px;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden]:not([hidden="until-found"]) { display: none !important; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      accent-color: var(--accent);
+      line-height: 1.45;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .app {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 12px 14px 32px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.77rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .chip.ok {
+      color: var(--ok);
+      border-color: color-mix(in srgb, var(--ok) 40%, var(--border));
+      background: color-mix(in srgb, var(--ok) 10%, var(--surface));
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .workspace { grid-template-columns: 1fr; }
+      .stage-card { order: -1; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .tablist {
+      display: flex;
+      border-block-end: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+    .tablist [role="tab"] {
+      flex: 1;
+      position: relative;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      padding: 13px 10px;
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tablist [role="tab"][aria-selected="true"] {
+      color: var(--accent);
+    }
+    .tablist [role="tab"][aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 10px 0;
+      border-block-end: 3px solid var(--accent);
+    }
+
+    .tabpanels { display: grid; }
+    .tabpanels > [role="tabpanel"] { grid-area: 1 / 1; }
+    .tabpanels > [role="tabpanel"][hidden] {
+      pointer-events: none;
+      visibility: hidden;
+    }
+    .panel-inner {
+      padding: 14px;
+      display: grid;
+      gap: 13px;
+    }
+
+    input[type="text"], input[type="password"], input[type="date"], input[type="number"], textarea, select {
+      width: 100%;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 9px 10px;
+      font: inherit;
+      font-size: 0.9rem;
+    }
+    textarea { min-height: 82px; resize: vertical; }
+
+    button {
+      font: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 9px 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 40px;
+    }
+    button.sm { padding: 6px 11px; font-size: 0.8rem; min-height: 34px; }
+    button.primary {
+      background: var(--accent-strong);
+      border-color: var(--accent-strong);
+      color: #ffffff;
+      font-size: 0.94rem;
+    }
+    button.active-pill {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .dropzone {
+      display: block;
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 18px 12px;
+      text-align: center;
+      cursor: pointer;
+      background: var(--surface-2);
+    }
+    .dropzone.over {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
+    }
+    .dropzone strong { display: block; font-size: 0.92rem; }
+    .dropzone span { font-size: 0.79rem; color: var(--muted); }
+
+    .field { display: grid; gap: 5px; }
+    .field label {
+      font-size: 0.81rem;
+      font-weight: 600;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+    }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .swatches { display: flex; gap: 8px; }
+    .swatch {
+      width: 28px;
+      height: 28px;
+      min-height: 28px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      padding: 0;
+    }
+    .swatch[aria-pressed="true"] {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    details.fold {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      padding: 10px 12px;
+    }
+    details.fold summary { cursor: pointer; font-size: 0.85rem; font-weight: 600; }
+    details.fold .fold-body { margin-top: 12px; display: grid; gap: 10px; }
+
+    /* Stage */
+    .stage-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .stage-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .stage-arena {
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background:
+        radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--muted) 22%, transparent) 1px, transparent 0)
+        0 0 / 16px 16px,
+        var(--surface-2);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+
+    .eink-bezel {
+      background: var(--bezel);
+      padding: 12px 12px 18px;
+      border-radius: 14px;
+      box-shadow: 0 12px 28px rgb(0 0 0 / 0.2);
+      border: 1px solid rgb(0 0 0 / 0.12);
+      max-width: 100%;
+    }
+    .eink-bezel.landscape { width: min(100%, 560px); }
+    .eink-bezel.portrait  { width: min(100%, 340px); }
+
+    .eink-screen {
+      width: 100%;
+      background: #ffffff;
+      border: 1px solid rgb(0 0 0 / 0.22);
+      border-radius: 3px;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      touch-action: none;
+    }
+    .eink-bezel.landscape .eink-screen { aspect-ratio: 720 / 480; }
+    .eink-bezel.portrait .eink-screen  { aspect-ratio: 480 / 720; }
+
+    .eink-screen canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .empty-hint {
+      padding: 36px 18px;
+      text-align: center;
+      color: #5b6472;
+      font-size: 0.88rem;
+    }
+
+    .stage-footer {
+      display: grid;
+      gap: 10px;
+    }
+
+    .action-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .action-row .primary { flex: 1; }
+
+    .toast { font-size: 0.84rem; color: var(--muted); }
+    .toast.ok { color: var(--ok); font-weight: 600; }
+    .toast.warn { color: var(--warn); font-weight: 600; }
+    .toast.err { color: var(--err); font-weight: 600; }
+
+    .ble-banner {
+      font-size: 0.82rem;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: color-mix(in srgb, var(--warn) 14%, var(--surface));
+      border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--border));
+    }
+
+    dialog {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0;
+      width: min(94vw, 440px);
+    }
+    dialog::backdrop {
+      background: rgb(0 0 0 / 0.55);
+      backdrop-filter: blur(2px);
+    }
+    .dlg-body { padding: 16px 18px; display: grid; gap: 12px; }
+    .dlg-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .dlg-head h2 { margin: 0; font-size: 1rem; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <h1>3.7" Blu-Eink BLE</h1>
+        <span id="bleChip" class="chip">
+          <span class="dot"></span>
+          <span id="bleStatus">Not Connected</span>
+        </span>
+      </div>
+      <div class="pill-row">
+        <button id="btnConnectBle" type="button" class="sm">Connect BLE</button>
+        <button id="btnSettings" type="button" class="sm">Setup &amp; Tools</button>
+      </div>
+    </header>
+
+    <div id="iosHint" class="ble-banner" hidden>
+      <strong>Web Bluetooth not available in this browser.</strong>
+      On <strong>Android</strong>, open this link in <strong>Chrome</strong>.
+      On <strong>iPhone / iPad</strong>, open this link in the free <strong>Bluefy</strong> browser app (App Store).
+    </div>
+
+    <div class="workspace">
+      <!-- Left Controls -->
+      <aside class="card">
+        <div id="tablist" class="tablist" role="tablist" focusgroup="tablist nomemory" aria-label="Editor">
+          <button type="button" role="tab" id="tab-photo" aria-selected="true" focusgroupstart>Photo</button>
+          <button type="button" role="tab" id="tab-card" aria-selected="false">Card Maker</button>
+        </div>
+
+        <div class="tabpanels">
+          <!-- PHOTO TAB -->
+          <section role="tabpanel" id="panel-photo" aria-labelledby="tab-photo">
+            <div class="panel-inner">
+              <label id="dropzone" class="dropzone" for="fileInput" tabindex="0">
+                <strong id="fileName">Tap to choose photo or drop image</strong>
+                <span>Works 100% offline on your phone</span>
+              </label>
+              <input id="fileInput" type="file" accept="image/*" hidden />
+
+              <div class="row-2">
+                <div class="field">
+                  <label for="orientation">Orientation</label>
+                  <select id="orientation">
+                    <option value="auto" selected>Auto Upright</option>
+                    <option value="portrait">Portrait (480×720)</option>
+                    <option value="landscape">Landscape (720×480)</option>
+                    <option value="portrait_180">Portrait Flipped</option>
+                    <option value="landscape_180">Landscape Flipped</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Rotate Photo</label>
+                  <div class="pill-row">
+                    <button id="btnTurnCCW" type="button" class="sm" style="flex:1">↺ 90°</button>
+                    <button id="btnTurnCW" type="button" class="sm" style="flex:1">↻ 90°</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field">
+                <label>E-Ink Look Preset</label>
+                <div class="pill-row">
+                  <button type="button" class="sm preset-btn active-pill" data-preset="natural">Natural</button>
+                  <button type="button" class="sm preset-btn" data-preset="vivid">Vivid E-Ink</button>
+                  <button type="button" class="sm preset-btn" data-preset="bw">B&amp;W Doc</button>
+                </div>
+              </div>
+
+              <div class="row-2">
+                <div class="field">
+                  <label for="mode">Color Mode</label>
+                  <select id="mode">
+                    <option value="qual" selected>48-Color Quality</option>
+                    <option value="fast">48-Color Fast</option>
+                    <option value="6color">6-Color Fast (2× BLE speed)</option>
+                    <option value="mono">B&amp;W Fast (8× BLE speed)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="dither">Dithering</label>
+                  <select id="dither">
+                    <option value="floyd" selected>Floyd-Steinberg</option>
+                    <option value="bayer">Bayer Ordered</option>
+                    <option value="none">None (Solid)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="row-2">
+                <div class="field">
+                  <label for="fit">Framing</label>
+                  <select id="fit">
+                    <option value="cover" selected>Cover (Fill)</option>
+                    <option value="contain">Contain (Fit)</option>
+                    <option value="stretch">Stretch</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="zoom">Zoom <span id="valZoom">1.0×</span></label>
+                  <input id="zoom" type="range" min="0.5" max="3.0" step="0.05" value="1.0" />
+                </div>
+              </div>
+
+              <details class="fold">
+                <summary>Tone Sliders &amp; Caption Banner</summary>
+                <div class="fold-body">
+                  <div class="field">
+                    <label for="brightness">Brightness <span id="valBrightness">1.00</span></label>
+                    <input id="brightness" type="range" min="0.5" max="1.6" step="0.05" value="1.0" />
+                  </div>
+                  <div class="field">
+                    <label for="contrast">Contrast <span id="valContrast">1.00</span></label>
+                    <input id="contrast" type="range" min="0.5" max="1.8" step="0.05" value="1.0" />
+                  </div>
+                  <div class="field">
+                    <label for="saturation">Saturation <span id="valSaturation">1.00</span></label>
+                    <input id="saturation" type="range" min="0.0" max="2.0" step="0.05" value="1.0" />
+                  </div>
+                  <div class="field">
+                    <label for="caption">Caption Text (optional)</label>
+                    <input id="caption" type="text" placeholder="e.g. Annual Dinner 2026" />
+                  </div>
+                </div>
+              </details>
+            </div>
+          </section>
+
+          <!-- CARD MAKER TAB -->
+          <section role="tabpanel" id="panel-card" aria-labelledby="tab-card" hidden="until-found">
+            <div class="panel-inner">
+              <div class="pill-row">
+                <button type="button" class="sm card-kind-btn active-pill" data-kind="badge" style="flex:1">Badge / Sign</button>
+                <button type="button" class="sm card-kind-btn" data-kind="memo" style="flex:1">Memo</button>
+                <button type="button" class="sm card-kind-btn" data-kind="calendar" style="flex:1">Calendar</button>
+              </div>
+
+              <div class="row-2">
+                <div class="field">
+                  <label for="cardOrientation">Orientation</label>
+                  <select id="cardOrientation">
+                    <option value="landscape">Landscape (720×480)</option>
+                    <option value="portrait" selected>Portrait (480×720)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="cardMode">Mode</label>
+                  <select id="cardMode">
+                    <option value="6color" selected>6-Color Crisp (Fast)</option>
+                    <option value="qual">48-Color Spectra</option>
+                    <option value="mono">B&amp;W Fast</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field">
+                <label>Accent Color</label>
+                <div class="swatches" id="cardSwatches">
+                  <button type="button" class="swatch" data-accent="red" aria-pressed="true" style="background:#c42e21" aria-label="Red"></button>
+                  <button type="button" class="swatch" data-accent="blue" aria-pressed="false" style="background:#1945aa" aria-label="Blue"></button>
+                  <button type="button" class="swatch" data-accent="yellow" aria-pressed="false" style="background:#f0d307" aria-label="Yellow"></button>
+                  <button type="button" class="swatch" data-accent="green" aria-pressed="false" style="background:#36673f" aria-label="Green"></button>
+                  <button type="button" class="swatch" data-accent="black" aria-pressed="false" style="background:#1f192b" aria-label="Black"></button>
+                </div>
+              </div>
+
+              <div id="fieldsBadge" class="field" style="gap:9px">
+                <input id="badgeOrg" type="text" value="BLU-EINK STUDIO" placeholder="Organization / Header" />
+                <input id="badgeTitle" type="text" value="Henry Chan" placeholder="Main Title / Name" />
+                <input id="badgeSub" type="text" value="Product & Engineering" placeholder="Subtitle / Role" />
+                <input id="badgeFoot" type="text" value="Scan or tap to connect" placeholder="Footer" />
+              </div>
+
+              <div id="fieldsMemo" class="field" style="gap:9px" hidden>
+                <input id="memoTitle" type="text" value="Today's Memo" placeholder="Heading" />
+                <textarea id="memoBody">• Confirm schedule
+• Charge E-Ink badge
+• Enjoy the event!</textarea>
+              </div>
+
+              <div id="fieldsCalendar" class="field" style="gap:9px" hidden>
+                <input id="calTitle" type="text" value="New Year 2027" placeholder="Countdown Label (optional)" />
+                <input id="calDate" type="date" value="2027-01-01" />
+              </div>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      <!-- Right Preview Stage -->
+      <main class="stage-card">
+        <div class="stage-toolbar">
+          <div class="pill-row">
+            <button id="btnViewDither" type="button" class="sm active-pill">E-Ink Preview</button>
+            <button id="btnViewOrig" type="button" class="sm">Original</button>
+            <button id="btnReset" type="button" class="sm" hidden>Reset</button>
+          </div>
+          <span id="metaLabel" style="font-size:0.79rem;color:var(--muted);">Hold SW1 2s on E-Ink for Bluetooth</span>
+        </div>
+
+        <div class="stage-arena">
+          <div id="bezel" class="eink-bezel portrait">
+            <div id="screenBox" class="eink-screen">
+              <canvas id="previewCanvas" hidden></canvas>
+              <div id="emptyState" class="empty-hint">
+                <strong>Pick a photo or switch to Card Maker</strong><br />
+                <span>Hold the center button (<code>SW1</code>) on your E-Ink for 2 sec, then tap <strong>Send via Bluetooth</strong>.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <progress id="bleProgress" max="100" value="0" style="width:100%;height:8px;" hidden></progress>
+
+        <div class="stage-footer">
+          <div id="toast" class="toast">Ready.</div>
+          <div class="action-row">
+            <button id="btnSendBle" type="button" class="primary" disabled>Send via Bluetooth</button>
+            <button id="btnDownload" type="button" disabled>Save PNG</button>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Settings & BLE Wi-Fi Provisioning Dialog -->
+  <dialog id="settingsDialog" closedby="any" aria-labelledby="dlgTitle">
+    <div class="dlg-body">
+      <div class="dlg-head">
+        <h2 id="dlgTitle">Bluetooth Tools &amp; Setup</h2>
+        <form method="dialog"><button type="submit" class="sm">Close</button></form>
+      </div>
+
+      <div class="pill-row">
+        <button id="btnBleClear" type="button" class="sm" style="flex:1">Clear White (BLE)</button>
+        <button id="btnBleSleep" type="button" class="sm" style="flex:1">Deep Sleep (BLE)</button>
+      </div>
+
+      <details class="fold">
+        <summary>Update E-Ink Wi-Fi &amp; Pull URL over Bluetooth</summary>
+        <div class="fold-body">
+          <input id="cfgSsid" type="text" placeholder="2.4 GHz Wi-Fi SSID" />
+          <input id="cfgPass" type="password" placeholder="Wi-Fi Password" />
+          <input id="cfgPullUrl" type="text" placeholder="Pull URL (e.g. http://192.168.1.69:5050)" />
+          <input id="cfgPullSec" type="number" value="3600" min="30" placeholder="Sleep seconds (3600 = 1 hr)" />
+          <button id="btnBleSaveCfg" type="button" class="sm primary">Save &amp; Reboot E-Ink</button>
+        </div>
+      </details>
+
+      <div class="field">
+        <label>App Theme</label>
+        <div class="pill-row" id="themeBtns">
+          <button type="button" class="sm" data-scheme="light dark">System</button>
+          <button type="button" class="sm" data-scheme="light">Light</button>
+          <button type="button" class="sm" data-scheme="dark">Dark</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script>
+    // Exact palettes from hal_epd_370_waveform.h
+    const PALETTES = {
+      qual: {
+        codes: [0,3,4,5,6,7,8,9,10,11,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60],
+        rgb: [[255,255,255],[31,25,43],[46,33,55],[64,46,66],[84,51,55],[163,91,58],[46,97,188],[131,170,206],[191,211,221],[215,227,227],[24,69,145],[34,91,151],[39,97,152],[45,106,155],[72,131,163],[100,151,166],[128,169,152],[170,191,143],[103,25,30],[130,19,27],[133,19,27],[136,21,30],[157,21,28],[170,24,33],[175,24,30],[196,46,33],[55,34,61],[67,37,64],[72,39,66],[76,42,69],[115,57,79],[148,73,90],[166,88,96],[197,136,124],[28,67,69],[54,103,63],[72,121,66],[87,133,67],[108,145,55],[124,154,46],[154,169,34],[188,187,19],[58,70,78],[151,155,48],[205,185,15],[240,211,7],[243,214,7]],
+      },
+      fast: {
+        codes: [0,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,21,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,63],
+        rgb: [[255,255,255],[30,25,47],[62,37,56],[108,62,72],[117,60,49],[172,97,58],[41,41,79],[58,62,91],[69,70,100],[78,78,102],[121,114,122],[150,131,127],[171,145,120],[198,170,130],[45,56,112],[110,114,139],[163,164,169],[197,197,187],[201,201,191],[34,34,84],[37,37,87],[38,38,92],[40,39,96],[66,63,110],[107,86,117],[133,108,112],[182,146,132],[21,60,135],[32,84,144],[38,90,147],[42,95,149],[70,124,158],[105,147,163],[129,162,153],[173,184,152],[63,24,29],[90,24,28],[94,23,27],[97,25,29],[128,30,31],[149,37,35],[157,45,43],[180,71,32],[38,55,83],[65,101,101],[81,117,105],[94,127,106],[123,149,112],[145,162,110],[169,170,100],[194,187,96],[62,55,73],[145,132,77],[187,167,70],[211,185,62],[219,198,57]],
+      },
+      "6color": {
+        codes: [0, 1, 2, 3, 5, 6],
+        rgb: [[31,25,43],[255,255,255],[240,211,7],[196,46,33],[25,69,170],[54,103,63]],
+      },
+      mono: {
+        codes: [0, 1],
+        rgb: [[255,255,255],[20,20,20]],
+      },
+    };
+
+    const BAYER_4 = [0,8,2,10, 12,4,14,6, 3,11,1,9, 15,7,13,5].map((v) => v / 16 - 0.5);
+    const ACCENTS = {
+      red: ["#c42e21", "#ffffff"],
+      blue: ["#1945aa", "#ffffff"],
+      yellow: ["#f0d307", "#1f192b"],
+      green: ["#36673f", "#ffffff"],
+      black: ["#1f192b", "#ffffff"],
+    };
+
+    const $ = (id) => document.getElementById(id);
+    if (!navigator.bluetooth) $("iosHint").hidden = false;
+
+    let activeTab = "photo";
+    let loadedImg = null;
+    let imageTurn = 0;
+    let panX = 0, panY = 0;
+    let cardKind = "badge";
+    let cardAccent = "red";
+    let viewOrig = false;
+    let lastPalIdx = null;
+    let lastOrientation = "portrait";
+    let lastMode = "qual";
+    let lastOrigImageData = null;
+    let lastDitherImageData = null;
+    let renderTimer = null;
+
+    function setToast(msg, kind = "") {
+      $("toast").textContent = msg;
+      $("toast").className = "toast" + (kind ? " " + kind : "");
+    }
+
+    // Light-dismiss dialog + fallback
+    const dlg = $("settingsDialog");
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      dlg.addEventListener("click", (e) => {
+        if (e.target !== dlg) return;
+        const r = dlg.getBoundingClientRect();
+        if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) dlg.close();
+      });
+    }
+    $("btnSettings").addEventListener("click", () => dlg.showModal());
+
+    // Theme switcher
+    function syncTheme() {
+      const cur = document.querySelector('meta[name="color-scheme"]').content || "light dark";
+      $("themeBtns").querySelectorAll("button").forEach((b) => b.classList.toggle("active-pill", b.dataset.scheme === cur));
+    }
+    $("themeBtns").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-scheme]");
+      if (!b) return;
+      document.querySelector('meta[name="color-scheme"]').content = b.dataset.scheme;
+      try {
+        if (b.dataset.scheme === "light dark") localStorage.removeItem("color-scheme");
+        else localStorage.setItem("color-scheme", b.dataset.scheme);
+      } catch (_) {}
+      syncTheme();
+    });
+    syncTheme();
+
+    // Accessible Tabs
+    const tabs = Array.from(document.querySelectorAll('#tablist [role="tab"]'));
+    const panels = tabs.map((t) => document.querySelector(`[aria-labelledby="${t.id}"]`));
+    function selectTab(target) {
+      tabs.forEach((t, i) => {
+        const sel = t === target;
+        t.setAttribute("aria-selected", String(sel));
+        t.toggleAttribute("focusgroupstart", sel);
+        if (sel) panels[i].removeAttribute("hidden");
+        else panels[i].setAttribute("hidden", "until-found");
+      });
+      activeTab = target.id.replace("tab-", "");
+      scheduleRender(20);
+    }
+    tabs.forEach((t, i) => {
+      t.addEventListener("click", () => selectTab(t));
+      panels[i].addEventListener("beforematch", () => selectTab(t));
+    });
+
+    // Nearest palette color (weighted perceptual RGB)
+    function nearestColor(r, g, b, rgbList) {
+      let best = 0;
+      let bestDist = 1e12;
+      for (let i = 0; i < rgbList.length; i++) {
+        const p = rgbList[i];
+        const dr = r - p[0], dg = g - p[1], db = b - p[2];
+        const d = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+        if (d < bestDist) { bestDist = d; best = i; }
+      }
+      return best;
+    }
+
+    function quantizeCanvas(srcData, w, h, mode, dither) {
+      const pal = PALETTES[mode];
+      const rgbList = pal.rgb;
+      const outIdx = new Uint8Array(w * h);
+      const outImg = new ImageData(w, h);
+      const dst = outImg.data;
+
+      if (dither === "floyd") {
+        const buf = new Float32Array(w * h * 3);
+        for (let i = 0, j = 0; i < srcData.length; i += 4, j += 3) {
+          buf[j] = srcData[i]; buf[j + 1] = srcData[i + 1]; buf[j + 2] = srcData[i + 2];
+        }
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const p = y * w + x;
+            const j = p * 3;
+            const r = Math.max(0, Math.min(255, buf[j]));
+            const g = Math.max(0, Math.min(255, buf[j + 1]));
+            const b = Math.max(0, Math.min(255, buf[j + 2]));
+            const ci = nearestColor(r, g, b, rgbList);
+            outIdx[p] = ci;
+            const c = rgbList[ci];
+            const d4 = p * 4;
+            dst[d4] = c[0]; dst[d4 + 1] = c[1]; dst[d4 + 2] = c[2]; dst[d4 + 3] = 255;
+
+            const er = r - c[0], eg = g - c[1], eb = b - c[2];
+            if (x + 1 < w) {
+              const k = j + 3;
+              buf[k] += er * 0.4375; buf[k + 1] += eg * 0.4375; buf[k + 2] += eb * 0.4375;
+            }
+            if (y + 1 < h) {
+              if (x > 0) {
+                const k = ((y + 1) * w + (x - 1)) * 3;
+                buf[k] += er * 0.1875; buf[k + 1] += eg * 0.1875; buf[k + 2] += eb * 0.1875;
+              }
+              const k2 = ((y + 1) * w + x) * 3;
+              buf[k2] += er * 0.3125; buf[k2 + 1] += eg * 0.3125; buf[k2 + 2] += eb * 0.3125;
+              if (x + 1 < w) {
+                const k3 = ((y + 1) * w + (x + 1)) * 3;
+                buf[k3] += er * 0.0625; buf[k3 + 1] += eg * 0.0625; buf[k3 + 2] += eb * 0.0625;
+              }
+            }
+          }
+        }
+      } else {
+        const spread = dither === "bayer" ? (mode === "qual" || mode === "fast" ? 34 : 60) : 0;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const p = y * w + x;
+            const i = p * 4;
+            const bias = spread ? BAYER_4[(y & 3) * 4 + (x & 3)] * spread : 0;
+            const r = Math.max(0, Math.min(255, srcData[i] + bias));
+            const g = Math.max(0, Math.min(255, srcData[i + 1] + bias));
+            const b = Math.max(0, Math.min(255, srcData[i + 2] + bias));
+            const ci = nearestColor(r, g, b, rgbList);
+            outIdx[p] = ci;
+            const c = rgbList[ci];
+            dst[i] = c[0]; dst[i + 1] = c[1]; dst[i + 2] = c[2]; dst[i + 3] = 255;
+          }
+        }
+      }
+      return { outIdx, outImg };
+    }
+
+    // Rotate upright palette indices into physical 720x480 HINK-T037A05 hardware scanlines
+    function encodeHardwareBytes(palIdx, w, h, orientation, mode) {
+      const HW_W = 720, HW_H = 480;
+      const hw = new Uint8Array(HW_W * HW_H);
+      for (let r = 0; r < HW_H; r++) {
+        for (let c = 0; c < HW_W; c++) {
+          let sr, sc;
+          if (orientation === "portrait") {
+            sr = h - 1 - c; sc = r;               // rot90 k=3 (90 CW)
+          } else if (orientation === "portrait_180") {
+            sr = c; sc = w - 1 - r;               // rot90 k=1 (90 CCW)
+          } else if (orientation === "landscape_180") {
+            sr = r; sc = c;                       // k=0
+          } else {
+            sr = h - 1 - r; sc = w - 1 - c;       // rot90 k=2 (180)
+          }
+          hw[r * HW_W + c] = palIdx[sr * w + sc];
+        }
+      }
+
+      const codes = PALETTES[mode].codes;
+      if (mode === "qual" || mode === "fast") {
+        const out = new Uint8Array(HW_W * HW_H);
+        for (let i = 0; i < out.length; i++) out[i] = codes[hw[i]];
+        return out;
+      }
+      if (mode === "6color") {
+        const out = new Uint8Array((HW_W * HW_H) / 2);
+        for (let i = 0, j = 0; j < out.length; i += 2, j++) {
+          out[j] = (codes[hw[i]] << 4) | codes[hw[i + 1]];
+        }
+        return out;
+      }
+      // mono 1bpp MSB-first (0=white, 1=black)
+      const out = new Uint8Array((HW_W * HW_H) / 8);
+      for (let i = 0; i < out.length; i++) {
+        let byte = 0;
+        const base = i * 8;
+        for (let b = 0; b < 8; b++) {
+          if (hw[base + b] === 1) byte |= (0x80 >> b);
+        }
+        out[i] = byte;
+      }
+      return out;
+    }
+
+    function drawCardOnCanvas(ctx, w, h) {
+      const [bg, fg] = ACCENTS[cardAccent] || ACCENTS.red;
+      const isP = h > w;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = "#1f192b";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, w - 4, h - 4);
+
+      if (cardKind === "badge") {
+        const hh = isP ? 126 : 96;
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, hh);
+        ctx.fillStyle = fg;
+        ctx.font = `700 ${isP ? 24 : 22}px system-ui, sans-serif`;
+        ctx.fillText($("badgeOrg").value.trim(), 28, hh / 2 + 8);
+
+        ctx.fillStyle = "#1f192b";
+        ctx.font = `700 ${isP ? 50 : 58}px system-ui, sans-serif`;
+        ctx.fillText($("badgeTitle").value.trim(), 32, hh + (isP ? 105 : 88), w - 64);
+
+        ctx.fillStyle = bg;
+        ctx.fillRect(32, hh + (isP ? 132 : 112), 68, 6);
+
+        ctx.fillStyle = "#1f192b";
+        ctx.font = `500 ${isP ? 26 : 28}px system-ui, sans-serif`;
+        ctx.fillText($("badgeSub").value.trim(), 32, hh + (isP ? 182 : 162), w - 64);
+
+        const foot = $("badgeFoot").value.trim();
+        if (foot) {
+          ctx.fillRect(32, h - 66, w - 64, 2);
+          ctx.font = "500 20px system-ui, sans-serif";
+          ctx.fillText(foot, 32, h - 32, w - 64);
+        }
+      } else if (cardKind === "memo") {
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, 84);
+        ctx.fillStyle = fg;
+        ctx.font = "700 28px system-ui, sans-serif";
+        ctx.fillText($("memoTitle").value.trim() || "Memo", 26, 52, w - 160);
+        const todayStr = new Date().toISOString().slice(0, 10);
+        ctx.font = "700 18px system-ui, sans-serif";
+        ctx.textAlign = "right";
+        ctx.fillText(todayStr, w - 24, 50);
+        ctx.textAlign = "left";
+
+        ctx.fillStyle = "#1f192b";
+        ctx.font = "500 26px system-ui, sans-serif";
+        let y = 132;
+        for (const line of $("memoBody").value.split("\n")) {
+          if (y > h - 24) break;
+          ctx.fillText(line, 28, y, w - 56);
+          y += 42;
+        }
+      } else {
+        // Calendar
+        const now = new Date();
+        const hh = isP ? 110 : 86;
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, hh);
+        ctx.fillStyle = fg;
+        ctx.font = `700 ${isP ? 30 : 26}px system-ui, sans-serif`;
+        ctx.fillText(now.toLocaleString("en-US", { month: "long", year: "numeric" }), 24, isP ? 46 : 38);
+        ctx.font = "500 20px system-ui, sans-serif";
+        ctx.fillText(now.toLocaleString("en-US", { weekday: "long" }), 24, isP ? 82 : 68);
+        ctx.font = `700 ${isP ? 58 : 48}px system-ui, sans-serif`;
+        ctx.textAlign = "right";
+        ctx.fillText(String(now.getDate()), w - 24, isP ? 76 : 62);
+        ctx.textAlign = "center";
+
+        const wds = ["SUN","MON","TUE","WED","THU","FRI","SAT"];
+        const padX = 20, colW = (w - padX * 2) / 7;
+        const gridTop = hh + 34;
+        ctx.font = "700 16px system-ui, sans-serif";
+        wds.forEach((d, i) => {
+          ctx.fillStyle = (i === 0 || i === 6) ? "#c42e21" : "#1f192b";
+          ctx.fillText(d, padX + i * colW + colW / 2, gridTop);
+        });
+
+        const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).getDay();
+        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        const footerH = $("calTitle").value.trim() ? 72 : 16;
+        const rows = Math.ceil((firstDay + daysInMonth) / 7);
+        const rowH = (h - footerH - gridTop - 16) / Math.max(rows, 5);
+        ctx.font = "700 23px system-ui, sans-serif";
+
+        for (let d = 1; d <= daysInMonth; d++) {
+          const idx = firstDay + d - 1;
+          const col = idx % 7, row = Math.floor(idx / 7);
+          const cx = padX + col * colW + colW / 2;
+          const cy = gridTop + 26 + row * rowH + rowH / 2;
+          if (d === now.getDate()) {
+            ctx.fillStyle = bg;
+            ctx.beginPath();
+            ctx.arc(cx, cy - 6, Math.min(colW, rowH) * 0.38, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = fg;
+          } else {
+            ctx.fillStyle = (col === 0 || col === 6) ? "#c42e21" : "#1f192b";
+          }
+          ctx.fillText(String(d), cx, cy + 2);
+        }
+
+        const label = $("calTitle").value.trim();
+        if (label) {
+          let txt = label;
+          if ($("calDate").value) {
+            const tgt = new Date($("calDate").value + "T00:00:00");
+            const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const diff = Math.round((tgt - today0) / 86400000);
+            txt = diff > 0 ? `${label}: ${diff} days left` : (diff === 0 ? `${label}: TODAY!` : `${label}: ${Math.abs(diff)} days ago`);
+          }
+          ctx.fillStyle = "#f0d307";
+          ctx.fillRect(18, h - 62, w - 36, 46);
+          ctx.strokeStyle = "#1f192b";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(18, h - 62, w - 36, 46);
+          ctx.fillStyle = "#1f192b";
+          ctx.font = "700 20px system-ui, sans-serif";
+          ctx.fillText(txt, w / 2, h - 32, w - 52);
+        }
+        ctx.textAlign = "left";
+      }
+    }
+
+    function renderStage() {
+      const work = document.createElement("canvas");
+      let w, h, orient, mode, dither;
+
+      if (activeTab === "card") {
+        orient = $("cardOrientation").value;
+        mode = $("cardMode").value;
+        dither = "none";
+        w = orient.startsWith("portrait") ? 480 : 720;
+        h = orient.startsWith("portrait") ? 720 : 480;
+        work.width = w; work.height = h;
+        drawCardOnCanvas(work.getContext("2d"), w, h);
+      } else {
+        if (!loadedImg) return;
+        const rot90 = (imageTurn % 180) !== 0;
+        const effW = rot90 ? loadedImg.height : loadedImg.width;
+        const effH = rot90 ? loadedImg.width : loadedImg.height;
+        orient = $("orientation").value;
+        if (orient === "auto") orient = effH > effW ? "portrait" : "landscape";
+        mode = $("mode").value;
+        dither = $("dither").value;
+        w = orient.startsWith("portrait") ? 480 : 720;
+        h = orient.startsWith("portrait") ? 720 : 480;
+
+        work.width = w; work.height = h;
+        const ctx = work.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+
+        const fit = $("fit").value;
+        const zoom = Number($("zoom").value);
+        let sw, sh;
+        if (fit === "stretch") {
+          sw = w * zoom; sh = h * zoom;
+        } else {
+          const sc = (fit === "contain" ? Math.min(w / effW, h / effH) : Math.max(w / effW, h / effH)) * zoom;
+          sw = effW * sc; sh = effH * sc;
+        }
+        const cx = w / 2 - panX * (sw - w) / 2;
+        const cy = h / 2 - panY * (sh - h) / 2;
+
+        ctx.save();
+        ctx.filter = `brightness(${$("brightness").value}) contrast(${$("contrast").value}) saturate(${$("saturation").value})`;
+        ctx.translate(cx, cy);
+        ctx.rotate((imageTurn * Math.PI) / 180);
+        if (rot90) ctx.drawImage(loadedImg, -sh / 2, -sw / 2, sh, sw);
+        else ctx.drawImage(loadedImg, -sw / 2, -sh / 2, sw, sh);
+        ctx.restore();
+
+        const cap = $("caption").value.trim();
+        if (cap) {
+          ctx.fillStyle = "#1f192b";
+          ctx.fillRect(0, h - 46, w, 46);
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "700 22px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(cap, w / 2, h - 16, w - 24);
+          ctx.textAlign = "left";
+        }
+      }
+
+      const srcImg = work.getContext("2d").getImageData(0, 0, w, h);
+      const { outIdx, outImg } = quantizeCanvas(srcImg.data, w, h, mode, dither);
+
+      lastPalIdx = outIdx;
+      lastOrientation = orient;
+      lastMode = mode;
+      lastOrigImageData = srcImg;
+      lastDitherImageData = outImg;
+
+      const isP = h > w;
+      $("bezel").classList.toggle("portrait", isP);
+      $("bezel").classList.toggle("landscape", !isP);
+
+      const pc = $("previewCanvas");
+      pc.width = w; pc.height = h;
+      pc.getContext("2d").putImageData(viewOrig ? srcImg : outImg, 0, 0);
+      pc.hidden = false;
+      $("emptyState").hidden = true;
+
+      const byteSize = mode === "mono" ? 43200 : (mode === "6color" ? 172800 : 345600);
+      $("metaLabel").textContent = `${w}×${h} (${isP ? "Portrait" : "Landscape"}) · ${(byteSize / 1024).toFixed(0)} KB`;
+      $("btnSendBle").disabled = false;
+      $("btnDownload").disabled = false;
+      $("btnReset").hidden = (activeTab !== "photo") || (panX === 0 && panY === 0 && imageTurn === 0 && Number($("zoom").value) === 1);
+    }
+
+    function scheduleRender(ms = 60) {
+      clearTimeout(renderTimer);
+      renderTimer = setTimeout(renderStage, ms);
+    }
+
+    function loadFile(file) {
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        loadedImg = img;
+        imageTurn = 0; panX = 0; panY = 0;
+        $("fileName").textContent = file.name;
+        if (activeTab !== "photo") selectTab($("tab-photo"));
+        setToast(`Loaded ${file.name}`);
+        renderStage();
+      };
+      img.src = url;
+    }
+
+    $("fileInput").addEventListener("change", (e) => {
+      if (e.target.files?.[0]) { loadFile(e.target.files[0]); e.target.value = ""; }
+    });
+    window.addEventListener("dragover", (e) => { e.preventDefault(); $("dropzone").classList.add("over"); });
+    window.addEventListener("drop", (e) => {
+      e.preventDefault();
+      $("dropzone").classList.remove("over");
+      if (e.dataTransfer?.files?.[0]) loadFile(e.dataTransfer.files[0]);
+    });
+
+    // Touch / Mouse drag-to-pan on preview
+    let drag = null;
+    $("screenBox").addEventListener("pointerdown", (e) => {
+      if (activeTab !== "photo" || !loadedImg) return;
+      $("screenBox").setPointerCapture(e.pointerId);
+      drag = { x: e.clientX, y: e.clientY, px: panX, py: panY };
+    });
+    $("screenBox").addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const r = $("screenBox").getBoundingClientRect();
+      panX = Math.max(-1, Math.min(1, drag.px - (e.clientX - drag.x) / (r.width * 0.45)));
+      panY = Math.max(-1, Math.min(1, drag.py - (e.clientY - drag.y) / (r.height * 0.45)));
+      scheduleRender(50);
+    });
+    $("screenBox").addEventListener("pointerup", () => { drag = null; });
+
+    $("btnTurnCCW").addEventListener("click", () => { imageTurn = (imageTurn + 270) % 360; scheduleRender(10); });
+    $("btnTurnCW").addEventListener("click", () => { imageTurn = (imageTurn + 90) % 360; scheduleRender(10); });
+    $("btnReset").addEventListener("click", () => {
+      panX = 0; panY = 0; imageTurn = 0;
+      $("zoom").value = "1.0"; $("valZoom").textContent = "1.0×";
+      $("brightness").value = "1.0"; $("valBrightness").textContent = "1.00";
+      $("contrast").value = "1.0"; $("valContrast").textContent = "1.00";
+      $("saturation").value = "1.0"; $("valSaturation").textContent = "1.00";
+      scheduleRender(10);
+    });
+
+    const PRESETS = {
+      natural: { mode: "qual", dither: "floyd", b: 1.0, c: 1.0, s: 1.0 },
+      vivid:   { mode: "qual", dither: "floyd", b: 1.05, c: 1.15, s: 1.35 },
+      bw:      { mode: "mono", dither: "floyd", b: 1.05, c: 1.35, s: 0.0 },
+    };
+    document.querySelectorAll(".preset-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll(".preset-btn").forEach((x) => x.classList.toggle("active-pill", x === b));
+        const p = PRESETS[b.dataset.preset];
+        $("mode").value = p.mode; $("dither").value = p.dither;
+        $("brightness").value = p.b; $("valBrightness").textContent = p.b.toFixed(2);
+        $("contrast").value = p.c; $("valContrast").textContent = p.c.toFixed(2);
+        $("saturation").value = p.s; $("valSaturation").textContent = p.s.toFixed(2);
+        scheduleRender(20);
+      });
+    });
+
+    for (const id of ["orientation", "mode", "dither", "fit", "caption"]) {
+      $(id).addEventListener("change", () => scheduleRender(20));
+      $(id).addEventListener("input", () => scheduleRender(120));
+    }
+    for (const [id, lbl, sfx] of [["zoom","valZoom","×"],["brightness","valBrightness",""],["contrast","valContrast",""],["saturation","valSaturation",""]]) {
+      $(id).addEventListener("input", () => {
+        $(lbl).textContent = Number($(id).value).toFixed(id === "zoom" ? 1 : 2) + sfx;
+        scheduleRender(70);
+      });
+    }
+
+    document.querySelectorAll(".card-kind-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll(".card-kind-btn").forEach((x) => x.classList.toggle("active-pill", x === b));
+        cardKind = b.dataset.kind;
+        $("fieldsBadge").hidden = cardKind !== "badge";
+        $("fieldsMemo").hidden = cardKind !== "memo";
+        $("fieldsCalendar").hidden = cardKind !== "calendar";
+        $("cardOrientation").value = cardKind === "badge" ? "landscape" : "portrait";
+        scheduleRender(20);
+      });
+    });
+    $("cardSwatches").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-accent]");
+      if (!b) return;
+      cardAccent = b.dataset.accent;
+      $("cardSwatches").querySelectorAll(".swatch").forEach((s) => s.setAttribute("aria-pressed", String(s === b)));
+      scheduleRender(20);
+    });
+    for (const id of ["cardOrientation","cardMode","badgeOrg","badgeTitle","badgeSub","badgeFoot","memoTitle","memoBody","calTitle","calDate"]) {
+      $(id).addEventListener("input", () => scheduleRender(100));
+      $(id).addEventListener("change", () => scheduleRender(20));
+    }
+
+    $("btnViewDither").addEventListener("click", () => {
+      viewOrig = false;
+      $("btnViewDither").classList.add("active-pill");
+      $("btnViewOrig").classList.remove("active-pill");
+      if (lastDitherImageData) $("previewCanvas").getContext("2d").putImageData(lastDitherImageData, 0, 0);
+    });
+    $("btnViewOrig").addEventListener("click", () => {
+      viewOrig = true;
+      $("btnViewOrig").classList.add("active-pill");
+      $("btnViewDither").classList.remove("active-pill");
+      if (lastOrigImageData) $("previewCanvas").getContext("2d").putImageData(lastOrigImageData, 0, 0);
+    });
+
+    $("btnDownload").addEventListener("click", () => {
+      const a = document.createElement("a");
+      a.download = "blu-eink-preview.png";
+      a.href = $("previewCanvas").toDataURL("image/png");
+      a.click();
+    });
+
+    // ---- Web Bluetooth GATT Client ----
+    const BLE_SVC  = "4e490001-b5a3-f393-e0a9-e50e24dcca9e";
+    const BLE_CTRL = "4e490002-b5a3-f393-e0a9-e50e24dcca9e";
+    const BLE_DATA = "4e490003-b5a3-f393-e0a9-e50e24dcca9e";
+    const BLE_STAT = "4e490004-b5a3-f393-e0a9-e50e24dcca9e";
+
+    let bleDev = null, ctrlChr = null, dataChr = null, notifyWaiter = null;
+    const enc = new TextEncoder(), dec = new TextDecoder();
+
+    function waitNotify(pred, ms = 45000) {
+      return new Promise((resolve, reject) => {
+        const t = setTimeout(() => { notifyWaiter = null; reject(new Error("Bluetooth timed out")); }, ms);
+        notifyWaiter = (msg) => {
+          if (msg.startsWith("ERR:")) { clearTimeout(t); notifyWaiter = null; reject(new Error(msg)); }
+          else if (pred(msg)) { clearTimeout(t); notifyWaiter = null; resolve(msg); }
+        };
+      });
+    }
+
+    async function connectBle() {
+      if (!navigator.bluetooth) throw new Error("Use Chrome (Android) or Bluefy (iOS) for Bluetooth.");
+      if (bleDev?.gatt?.connected && ctrlChr && dataChr) return;
+      setToast("Select 'Blu-Eink-3.7' (hold SW1 2s on E-Ink first)…");
+      bleDev = await navigator.bluetooth.requestDevice({
+        filters: [{ services: [BLE_SVC] }, { namePrefix: "Blu-Eink" }],
+        optionalServices: [BLE_SVC],
+      });
+      bleDev.addEventListener("gattserverdisconnected", () => {
+        $("bleChip").className = "chip";
+        $("bleStatus").textContent = "Disconnected";
+      });
+      const srv = await bleDev.gatt.connect();
+      const svc = await srv.getPrimaryService(BLE_SVC);
+      ctrlChr = await svc.getCharacteristic(BLE_CTRL);
+      dataChr = await svc.getCharacteristic(BLE_DATA);
+      await ctrlChr.startNotifications();
+      ctrlChr.addEventListener("characteristicvaluechanged", (e) => {
+        const msg = dec.decode(e.target.value);
+        if (notifyWaiter) notifyWaiter(msg);
+      });
+
+      let label = "Connected";
+      try {
+        const stChr = await svc.getCharacteristic(BLE_STAT);
+        const st = JSON.parse(dec.decode(await stChr.readValue()));
+        label = `Connected · Bat ${st.bat_pct}% (${(st.bat_mv / 1000).toFixed(2)}V)`;
+      } catch (_) {}
+      $("bleChip").className = "chip ok";
+      $("bleStatus").textContent = label;
+      setToast("Connected to Blu-Eink-3.7!", "ok");
+    }
+
+    $("btnConnectBle").addEventListener("click", async () => {
+      try { await connectBle(); } catch (e) { setToast(e.message, "err"); }
+    });
+
+    $("btnSendBle").addEventListener("click", async () => {
+      if (!lastPalIdx) return;
+      $("btnSendBle").disabled = true;
+      const prog = $("bleProgress");
+      try {
+        await connectBle();
+        const pc = $("previewCanvas");
+        const bytes = encodeHardwareBytes(lastPalIdx, pc.width, pc.height, lastOrientation, lastMode);
+
+        const pReady = waitNotify((m) => m === "READY", 10000);
+        await ctrlChr.writeValueWithResponse(enc.encode(`START:${lastMode}:${bytes.length}`));
+        await pReady;
+
+        prog.hidden = false; prog.value = 0;
+        const CHUNK = 240;
+        let sent = 0, pkt = 0;
+        while (sent < bytes.length) {
+          const slice = bytes.subarray(sent, Math.min(sent + CHUNK, bytes.length));
+          if (pkt % 24 === 23 || sent + slice.length >= bytes.length) {
+            await dataChr.writeValueWithResponse(slice);
+          } else {
+            await dataChr.writeValueWithoutResponse(slice);
+          }
+          sent += slice.length; pkt++;
+          const pct = Math.round((sent / bytes.length) * 100);
+          if (pct !== prog.value) { prog.value = pct; setToast(`Sending via Bluetooth… ${pct}%`); }
+        }
+
+        setToast("Refreshing E-Ink display (15–35s)…");
+        const pDone = waitNotify((m) => m.startsWith("DONE:"), 90000);
+        await ctrlChr.writeValueWithResponse(enc.encode("COMMIT"));
+        const done = await pDone;
+        const sec = (Number(done.split(":")[1] || 0) / 1000).toFixed(1);
+        setToast(`Display updated in ${sec}s!`, "ok");
+      } catch (e) {
+        setToast(e.message, "err");
+      } finally {
+        prog.hidden = true;
+        $("btnSendBle").disabled = false;
+      }
+    });
+
+    $("btnBleClear").addEventListener("click", async () => {
+      try {
+        await connectBle();
+        dlg.close();
+        setToast("Clearing E-Ink to white…");
+        const p = waitNotify((m) => m.startsWith("DONE:"), 60000);
+        await ctrlChr.writeValueWithResponse(enc.encode("CLEAR"));
+        await p;
+        setToast("Cleared to white!", "ok");
+      } catch (e) { setToast(e.message, "err"); }
+    });
+
+    $("btnBleSleep").addEventListener("click", async () => {
+      try {
+        await connectBle();
+        dlg.close();
+        await ctrlChr.writeValueWithResponse(enc.encode("SLEEP"));
+        setToast("E-Ink entered deep sleep.", "ok");
+      } catch (e) { setToast(e.message, "err"); }
+    });
+
+    $("btnBleSaveCfg").addEventListener("click", async () => {
+      try {
+        await connectBle();
+        const cmd = `CONFIG:${$("cfgSsid").value.trim()}\t${$("cfgPass").value}\t${$("cfgPullUrl").value.trim()}\t${$("cfgPullSec").value || "3600"}`;
+        const p = waitNotify((m) => m === "SAVED", 8000);
+        await ctrlChr.writeValueWithResponse(enc.encode(cmd));
+        await p;
+        dlg.close();
+        setToast("Wi-Fi & Pull settings saved! E-Ink is rebooting.", "ok");
+      } catch (e) { setToast(e.message, "err"); }
+    });
+  </script>
+</body>
+</html>

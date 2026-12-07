@@ -1,0 +1,15 @@
+# Hardware flash backups & personal frames (never push to public GitHub)
+backup/
+*.bin
+client/frames/
+
+# Build outputs & caches
+firmware/.pio/
+firmware/build/
+firmware/sdkconfig
+firmware/sdkconfig.esp32s3
+firmware/sdkconfig.old
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
