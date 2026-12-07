@@ -38,6 +38,14 @@
 
     * { box-sizing: border-box; }
     [hidden]:not([hidden="until-found"]) { display: none !important; }
+    .sr-file {
+      position: fixed;
+      top: -100px;
+      left: -100px;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+    }
 
     body {
       margin: 0;
@@ -317,10 +325,27 @@
     }
 
     .empty-hint {
-      padding: 36px 18px;
+      padding: 28px 18px;
       text-align: center;
       color: #5b6472;
-      font-size: 0.88rem;
+      font-size: 0.9rem;
+      cursor: pointer;
+      display: grid;
+      gap: 10px;
+      place-items: center;
+    }
+    .pick-cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--accent-strong);
+      color: #ffffff;
+      border-radius: var(--radius-sm);
+      padding: 10px 18px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
     }
 
     .stage-footer {
@@ -403,7 +428,7 @@
                 <strong id="fileName">Tap to choose photo or drop image</strong>
                 <span>Works 100% offline on your phone</span>
               </label>
-              <input id="fileInput" type="file" accept="image/*" hidden />
+              <input id="fileInput" class="sr-file" type="file" accept="image/*" />
 
               <div class="row-2">
                 <div class="field">
@@ -569,10 +594,10 @@
           <div id="bezel" class="eink-bezel portrait">
             <div id="screenBox" class="eink-screen">
               <canvas id="previewCanvas" hidden></canvas>
-              <div id="emptyState" class="empty-hint">
-                <strong>Pick a photo or switch to Card Maker</strong><br />
-                <span>Hold the center button (<code>SW1</code>) on your E-Ink for 2 sec, then tap <strong>Send via Bluetooth</strong>.</span>
-              </div>
+              <label id="emptyState" class="empty-hint" for="fileInput">
+                <span class="pick-cta">Choose Photo from Phone</span>
+                <span>Or scroll down for <strong>Card Maker</strong> &amp; settings</span>
+              </label>
             </div>
           </div>
         </div>
@@ -582,6 +607,7 @@
         <div class="stage-footer">
           <div id="toast" class="toast">Ready.</div>
           <div class="action-row">
+            <label for="fileInput" class="pick-cta" style="background:var(--surface-2);color:var(--text);border:1px solid var(--border);">Choose Photo</label>
             <button id="btnSendBle" type="button" class="primary" disabled>Send via Bluetooth</button>
             <button id="btnDownload" type="button" disabled>Save PNG</button>
           </div>
