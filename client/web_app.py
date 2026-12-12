@@ -30,6 +30,7 @@ from werkzeug.exceptions import HTTPException
 from dither import EPD_HEIGHT, EPD_WIDTH, convert_image_full, get_palette
 from discovery import start_discovery
 from templates_gen import render_template_card
+from hk_calendar import hk_now, holiday_feed
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 30 * 1024 * 1024  # 30 MB max upload
@@ -107,15 +108,58 @@ def _write_json(path: Path, data) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+DEFAULT_INTERVALS = {"photo": 3600, "playlist": 1800, "calendar": "midnight",
+                     "todo": 7200, "badge": 0, "memo": 14400}
+
+
+def _interval(value):
+    if value == "midnight":
+        return value
+    seconds = int(value)
+    if seconds != 0 and not 30 <= seconds <= 86400:
+        raise ValueError("Use manual, midnight or 30–86400 seconds")
+    return seconds
+
+
+def _schedule(cfg):
+    kind = {"playlist": "playlist", "live_calendar": "calendar"}.get(
+        cfg["pull_source"], cfg["content_kind"])
+    cfg["active_kind"] = kind
+    interval = cfg["intervals"][kind]
+    if interval == "midnight":
+        now = hk_now()
+        midnight = (now + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        interval = max(30, int((midnight - now).total_seconds() + 0.999))
+    cfg["sleep_sec"] = interval
+    return cfg
+
+
 def _get_studio_cfg() -> dict:
     cfg = _read_json(STUDIO_CFG, {})
-    return {
-        "sleep_sec": max(30, int(cfg.get("sleep_sec", 3600))),
+    intervals = DEFAULT_INTERVALS.copy()
+    if "intervals" not in cfg and "sleep_sec" in cfg and cfg.get("pull_source") == "single":
+        intervals["photo"] = cfg["sleep_sec"]
+    intervals.update(cfg.get("intervals", {}))
+    return _schedule({
+        "content_kind": cfg.get("content_kind", "photo"),
+        "intervals": intervals,
         "pull_source": cfg.get("pull_source", "single"),  # single | playlist | live_calendar
         "playlist_cursor": int(cfg.get("playlist_cursor", 0)),
         "calendar_params": cfg.get("calendar_params", {}),
         "calendar_rendered_date": cfg.get("calendar_rendered_date", ""),
-    }
+    })
+
+
+def _activate(cfg, kind, params):
+    cfg["content_kind"] = kind if kind in DEFAULT_INTERVALS else "photo"
+    cfg["pull_source"] = "single"
+    if kind == "calendar" and params.get("auto_daily_calendar", True):
+        cfg["pull_source"] = "live_calendar"
+        cfg["calendar_params"] = {k: params[k] for k in
+            ("event_title", "event_date", "mode", "orientation", "accent") if k in params}
+        cfg["calendar_rendered_date"] = params.get("calendar_date") or hk_now().date().isoformat()
+    _schedule(cfg)
+    _write_json(STUDIO_CFG, cfg)
 
 
 def _img_to_data_url(img: Image.Image) -> str:
@@ -163,7 +207,7 @@ def _save_active_frame(
         "width": preview.width,
         "height": preview.height,
         "size": len(payload),
-        "sleep_sec": max(30, int(sleep_sec)),
+        "sleep_sec": int(sleep_sec),
         "label": label,
         "updated_at": int(time.time()),
     }
@@ -178,7 +222,7 @@ def _maybe_refresh_dynamic_frame(is_esp32_pull: bool) -> dict:
     sleep_sec = cfg["sleep_sec"]
 
     if source == "live_calendar":
-        today_iso = dt.date.today().isoformat()
+        today_iso = hk_now().date().isoformat()
         meta = _read_json(FRAME_META, {})
         if cfg.get("calendar_rendered_date") != today_iso or not FRAME_BIN.is_file():
             cparams = cfg.get("calendar_params") or {"orientation": "portrait", "accent": "red"}
@@ -261,6 +305,17 @@ def index():
     return send_file(WEB / "index.html", max_age=0)
 
 
+@app.get("/vendor/lunar.js")
+@app.get("/calendar.js")
+def calendar_scripts():
+    return send_file(WEB / request.path.lstrip("/"), max_age=0)
+
+
+@app.get("/holidays.json")
+def holidays():
+    return jsonify(holiday_feed())
+
+
 @app.get("/manifest.json")
 def manifest():
     return send_file(WEB / "manifest.json")
@@ -317,6 +372,9 @@ def frame_meta():
     if not meta or not FRAME_BIN.is_file():
         return jsonify({"version": "", "mode": "qual", "size": 0, "sleep_sec": sleep_sec})
     meta["sleep_sec"] = sleep_sec
+    # Keep device metadata within the ESP32's 511-byte receive buffer, even for CJK labels.
+    if is_esp32:
+        return jsonify({k: meta[k] for k in ("version", "mode", "size", "sleep_sec")})
     return jsonify(meta)
 
 
@@ -379,10 +437,22 @@ def api_active_preview():
 def api_schedule():
     data = request.get_json(silent=True) or {}
     cfg = _get_studio_cfg()
-    if "sleep_sec" in data:
-        cfg["sleep_sec"] = max(30, int(data["sleep_sec"]))
-    if "pull_source" in data and data["pull_source"] in ("single", "playlist", "live_calendar"):
+    if "pull_source" in data:
+        if data["pull_source"] not in ("single", "playlist", "live_calendar"):
+            return jsonify(error="Unknown source"), 400
+        if data["pull_source"] == "live_calendar" and cfg["pull_source"] != "live_calendar":
+            cfg["calendar_rendered_date"] = ""
         cfg["pull_source"] = data["pull_source"]
+        _schedule(cfg)
+    if "sleep_sec" in data:
+        kind = data.get("kind", cfg["active_kind"])
+        if kind not in DEFAULT_INTERVALS:
+            return jsonify(error="Unknown content"), 400
+        try:
+            cfg["intervals"][kind] = _interval(data["sleep_sec"])
+        except (TypeError, ValueError):
+            return jsonify(error="Invalid interval"), 400
+    _schedule(cfg)
     _write_json(STUDIO_CFG, cfg)
 
     meta = _read_json(FRAME_META, {})
@@ -528,18 +598,14 @@ def api_send():
         return jsonify({"error": str(exc)}), 400
 
     cfg = _get_studio_cfg()
-    if "sleep_sec" in raw and str(raw["sleep_sec"]).strip():
-        cfg["sleep_sec"] = max(30, int(raw["sleep_sec"]))
-
+    kind = raw.get("kind", "photo")
+    if "sleep_sec" in raw and kind in DEFAULT_INTERVALS:
+        try:
+            cfg["intervals"][kind] = _interval(raw["sleep_sec"])
+        except (ValueError, TypeError):
+            return jsonify(error="Invalid interval"), 400
     mode = raw.get("mode", "qual" if not request.is_json else "6color")
-    auto_daily = str(raw.get("auto_daily_calendar", "")).lower() in ("1", "true", "yes")
-    if request.is_json and raw.get("kind") == "calendar" and auto_daily:
-        cfg["pull_source"] = "live_calendar"
-        cfg["calendar_params"] = raw
-        cfg["calendar_rendered_date"] = dt.date.today().isoformat()
-    else:
-        cfg["pull_source"] = "single"
-    _write_json(STUDIO_CFG, cfg)
+    _activate(cfg, kind, raw)
 
     meta = _save_active_frame(
         res["payload"],
@@ -580,8 +646,7 @@ def api_queue_clear():
     res = convert_image_full(white, mode="6color", orientation="landscape", dither="none")
 
     cfg = _get_studio_cfg()
-    cfg["pull_source"] = "single"
-    _write_json(STUDIO_CFG, cfg)
+    _activate(cfg, "photo", {})
 
     meta = _save_active_frame(
         res["payload"],
@@ -642,6 +707,8 @@ def api_gallery_save():
     items = _read_json(GALLERY_INDEX, [])
     entry = {
         "id": item_id,
+        "kind": raw.get("kind", "photo"),
+        "calendar": {k: raw[k] for k in ("event_title", "event_date", "accent", "auto_daily_calendar", "calendar_date") if k in raw} if raw.get("kind") == "calendar" else {},
         "title": str(raw.get("gallery_title") or label)[:60],
         "mode": mode,
         "orientation": res["orientation"],
@@ -669,8 +736,7 @@ def api_gallery_activate(item_id: str):
     data = request.get_json(silent=True) or {}
     host = str(data.get("host", "")).strip()
     cfg = _get_studio_cfg()
-    cfg["pull_source"] = "single"
-    _write_json(STUDIO_CFG, cfg)
+    _activate(cfg, entry.get("kind", "photo"), {**entry, **entry.get("calendar", {})})
 
     payload = bin_path.read_bytes()
     with Image.open(png_path) as pimg:

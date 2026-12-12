@@ -11,6 +11,8 @@
     } catch (_) {}
   </script>
   <link rel="manifest" href="./manifest.json" />
+  <script src="./vendor/lunar.js"></script>
+  <script src="./calendar.js"></script>
   <title>3.7" Blu-Eink Studio</title>
   <style>
     :root {
@@ -622,6 +624,17 @@
       select,input,textarea { max-width:100%; }
       #fileInput { position:static; width:100%; height:auto; clip-path:none; }
     }
+    #timing { padding:14px 16px; border-bottom:1px solid var(--border); display:grid; gap:6px; background:var(--surface-2); }
+    #timing label { font-size:.84rem; font-weight:700; }
+    #timing select { font-weight:650; color:var(--accent); width:100%; }
+    #timing small, #holidayInfo, #timing details { font-size:.79rem; line-height:1.45; color:var(--muted); }
+    #timing summary { cursor:pointer; }
+    #timingList { display:grid; grid-template-columns:auto 1fr; gap:5px 8px; margin:8px 0 0; }
+    #timingList dd { text-align:right; margin:0; font-weight:600; color:var(--text); }
+    #liveTiming { color:var(--accent); white-space:normal; }
+    .pill-row:has(.card-kind-btn) { display:grid; grid-template-columns:1fr 1fr; }
+    #holidayInfo { display:grid; gap:4px; }
+    #holidayInfo a { color:var(--accent); }
   </style>
 </head>
 <body>
@@ -639,19 +652,7 @@
       </div>
 
       <div class="top-controls">
-        <label class="inline-label" for="scheduleSelect">
-          Auto-Wake:
-          <select id="scheduleSelect" class="compact" title="How long the E-Ink sleeps between Wi-Fi Pull checks">
-            <option value="300">Every 5 min</option>
-            <option value="900">Every 15 min</option>
-            <option value="1800">Every 30 min</option>
-            <option value="3600" selected>Every 1 hour</option>
-            <option value="10800">Every 3 hours</option>
-            <option value="21600">Every 6 hours</option>
-            <option value="43200">Every 12 hours</option>
-            <option value="86400">Daily (24 hr)</option>
-          </select>
-        </label>
+        <span id="liveTiming" class="chip" hidden></span>
         <button id="btnShowActive" type="button" class="sm" title="View the frame currently queued on the Pull Server">
           Active Frame
         </button>
@@ -673,6 +674,25 @@
           <button type="button" role="tab" id="tab-gallery" aria-selected="false">Gallery</button>
         </div>
 
+        <div id="timing">
+          <label for="scheduleSelect" id="timingLabel">Photo interval</label>
+          <select id="scheduleSelect" aria-describedby="timingNote">
+            <option value="0">Manual only</option>
+            <option value="300">Every 5 minutes</option>
+            <option value="900">Every 15 minutes</option>
+            <option value="1800">Every 30 minutes</option>
+            <option value="3600" selected>Every 1 hour</option>
+            <option value="7200">Every 2 hours</option>
+            <option value="10800">Every 3 hours</option>
+            <option value="14400">Every 4 hours</option>
+            <option value="21600">Every 6 hours</option>
+            <option value="43200">Every 12 hours</option>
+            <option value="86400">Every 24 hours</option>
+            <option value="midnight">Daily at midnight (HKT)</option>
+          </select>
+          <small id="timingNote" role="status"></small>
+          <details><summary>All update intervals</summary><dl id="timingList"></dl></details>
+        </div>
         <div class="tabpanels">
           <!-- TAB 1: PHOTO STUDIO -->
           <section role="tabpanel" id="panel-photo" aria-labelledby="tab-photo">
@@ -811,6 +831,7 @@
                 <label>Card Template</label>
                 <div class="pill-row">
                   <button type="button" class="sm card-kind-btn active-pill" data-kind="badge" style="flex:1">Sign / Badge</button>
+                  <button type="button" class="sm card-kind-btn" data-kind="todo">To-do list</button>
                   <button type="button" class="sm card-kind-btn" data-kind="memo" style="flex:1">Memo / Note</button>
                   <button type="button" class="sm card-kind-btn" data-kind="calendar" style="flex:1">Calendar</button>
                 </div>
@@ -865,6 +886,14 @@
                 </div>
               </div>
 
+              <div id="fieldsTodo" class="field" hidden>
+                <label for="todoTitle">List heading</label>
+                <input id="todoTitle" value="To-do list" />
+                <label for="todoBody">Tasks, one per line</label>
+                <textarea id="todoBody" rows="6">[x] Confirm booking
+[ ] Prepare slides
+[ ] Send reminders</textarea>
+              </div>
               <!-- Memo fields -->
               <div id="fieldsMemo" class="field" style="gap:10px" hidden>
                 <div class="field">
@@ -881,6 +910,10 @@
 
               <!-- Calendar fields -->
               <div id="fieldsCalendar" class="field" style="gap:10px" hidden>
+                <div id="holidayInfo"><strong>農曆 · Hong Kong</strong>
+                  <a href="https://www.1823.gov.hk/common/ical/tc.json" target="_blank" rel="noopener">公眾假期 · HK Government 1823</a>
+                  <span id="holidayNames" lang="zh-HK"></span>
+                </div>
                 <div class="field">
                   <label for="calEventTitle">Countdown / Event Label (optional)</label>
                   <input id="calEventTitle" type="text" placeholder="e.g. Project Launch" value="New Year 2027" />
@@ -891,7 +924,7 @@
                 </div>
                 <label style="display:flex;align-items:center;gap:8px;font-size:0.83rem;cursor:pointer;">
                   <input id="calAutoDaily" type="checkbox" checked />
-                  <span>Auto-update calendar &amp; countdown daily on Wi-Fi Pull</span>
+                  <span>Keep calendar and countdown current on Wi-Fi pulls</span>
                 </label>
               </div>
             </div>
@@ -1119,6 +1152,7 @@
         else panels[i].setAttribute("hidden", "");
       });
       activeTab = targetTab.id.replace("tab-", "");
+      updateTiming();
       $("panHint").hidden = !(activeTab === "photo" && currentFile);
       $("screenBox").classList.toggle("pannable", activeTab === "photo" && !!currentFile);
       if (activeTab === "card") schedulePreview();
@@ -1190,15 +1224,16 @@
         dither: "none",
         accent: cardAccent,
         org: $("badgeOrg").value,
-        title: cardKind === "memo" ? $("memoTitle").value : $("badgeTitle").value,
+        title: cardKind === "todo" ? $("todoTitle").value : cardKind === "memo" ? $("memoTitle").value : $("badgeTitle").value,
         subtitle: $("badgeSub").value,
         footer: $("badgeFoot").value,
-        body: $("memoBody").value,
+        body: cardKind === "todo" ? $("todoBody").value : $("memoBody").value,
+        calendar_date: hkDate(),
         event_title: $("calEventTitle").value,
         event_date: $("calEventDate").value,
         auto_daily_calendar: $("calAutoDaily").checked,
         host: $("hostInput").value.trim(),
-        sleep_sec: Number($("scheduleSelect").value),
+
       };
     }
 
@@ -1392,13 +1427,14 @@
           ctx.font = "500 20px system-ui, sans-serif";
           ctx.fillText(foot, 32, h - 32, w - 64);
         }
-      } else if (cardKind === "memo") {
+      } else if (cardKind === "memo" || cardKind === "todo") {
+        const todo = cardKind === "todo";
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, w, 84);
         ctx.fillStyle = fg;
         ctx.font = "700 28px system-ui, sans-serif";
-        ctx.fillText($("memoTitle").value.trim() || "Memo", 26, 52, w - 160);
-        const todayStr = new Date().toISOString().slice(0, 10);
+        ctx.fillText($(todo ? "todoTitle" : "memoTitle").value.trim() || (todo ? "To-do list" : "Memo"), 26, 52, w - 160);
+        const todayStr = hkDate();
         ctx.font = "700 18px system-ui, sans-serif";
         ctx.textAlign = "right";
         ctx.fillText(todayStr, w - 24, 50);
@@ -1407,79 +1443,41 @@
         ctx.fillStyle = "#1f192b";
         ctx.font = "500 26px system-ui, sans-serif";
         let y = 132;
-        for (const line of $("memoBody").value.split("\n")) {
+        for (const line of $(todo ? "todoBody" : "memoBody").value.split("\n")) {
           if (y > h - 24) break;
-          ctx.fillText(line, 28, y, w - 56);
+          if (todo) {
+            const done = /^\s*\[x\]/i.test(line);
+            ctx.fillStyle = done ? bg : "#1f192b";
+            ctx.fillRect(26,y-20,22,22);
+            ctx.fillStyle = done ? fg : "#fff";
+            if (done) ctx.fillText("✓",27,y+1,21);
+            else ctx.fillRect(29,y-17,16,16);
+            ctx.fillStyle = "#1f192b";
+            ctx.fillText(line.replace(/^\s*\[[ x]?\]\s*/i,""),62,y,w-88);
+          } else ctx.fillText(line, 28, y, w - 56);
           y += 42;
         }
       } else {
-        // Calendar
-        const now = new Date();
-        const hh = isP ? 110 : 86;
-        ctx.fillStyle = bg;
-        ctx.fillRect(0, 0, w, hh);
-        ctx.fillStyle = fg;
-        ctx.font = `700 ${isP ? 30 : 26}px system-ui, sans-serif`;
-        ctx.fillText(now.toLocaleString("en-US", { month: "long", year: "numeric" }), 24, isP ? 46 : 38);
-        ctx.font = "500 20px system-ui, sans-serif";
-        ctx.fillText(now.toLocaleString("en-US", { weekday: "long" }), 24, isP ? 82 : 68);
-        ctx.font = `700 ${isP ? 58 : 48}px system-ui, sans-serif`;
-        ctx.textAlign = "right";
-        ctx.fillText(String(now.getDate()), w - 24, isP ? 76 : 62);
-        ctx.textAlign = "center";
-
-        const wds = ["SUN","MON","TUE","WED","THU","FRI","SAT"];
-        const padX = 20, colW = (w - padX * 2) / 7;
-        const gridTop = hh + 34;
-        ctx.font = "700 16px system-ui, sans-serif";
-        wds.forEach((d, i) => {
-          ctx.fillStyle = (i === 0 || i === 6) ? "#c42e21" : "#1f192b";
-          ctx.fillText(d, padX + i * colW + colW / 2, gridTop);
-        });
-
-        const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).getDay();
-        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-        const footerH = $("calEventTitle").value.trim() ? 72 : 16;
-        const rows = Math.ceil((firstDay + daysInMonth) / 7);
-        const rowH = (h - footerH - gridTop - 16) / Math.max(rows, 5);
-        ctx.font = "700 23px system-ui, sans-serif";
-
-        for (let d = 1; d <= daysInMonth; d++) {
-          const idx = firstDay + d - 1;
-          const col = idx % 7, row = Math.floor(idx / 7);
-          const cx = padX + col * colW + colW / 2;
-          const cy = gridTop + 26 + row * rowH + rowH / 2;
-          if (d === now.getDate()) {
-            ctx.fillStyle = bg;
-            ctx.beginPath();
-            ctx.arc(cx, cy - 6, Math.min(colW, rowH) * 0.38, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = fg;
+        const date = hkDate();
+        const calendar = calendarPlan({date,width:w,height:h,accent:cardAccent,holidays,
+          title:$("calEventTitle").value.trim(),target:$("calEventDate").value});
+        $("holidayNames").textContent = calendar.events.map(e => e.day + "日 " + e.name).join(" · ") ||
+          (Object.keys(holidays).some(k=>k.startsWith(date.slice(0,4))) ? "本月沒有公眾假期" : "未有假期資料");
+        ctx.save();
+        ctx.textBaseline = "middle";
+        for (const [op,x,y,...args] of calendar.commands) {
+          if (op === "box") {
+            ctx.fillStyle = args[2];
+            ctx.fillRect(x,y,args[0],args[1]);
           } else {
-            ctx.fillStyle = (col === 0 || col === 6) ? "#c42e21" : "#1f192b";
+            const [size,color,text,max,align] = args;
+            ctx.font = "700 " + size + "px system-ui, 'Microsoft JhengHei', sans-serif";
+            ctx.fillStyle = color;
+            ctx.textAlign = align;
+            ctx.fillText(text,Math.round(x),Math.round(y),max);
           }
-          ctx.fillText(String(d), cx, cy + 2);
         }
-
-        const label = $("calEventTitle").value.trim();
-        if (label) {
-          let txt = label;
-          if ($("calEventDate").value) {
-            const tgt = new Date($("calEventDate").value + "T00:00:00");
-            const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-            const diff = Math.round((tgt - today0) / 86400000);
-            txt = diff > 0 ? `${label}: ${diff} days left` : (diff === 0 ? `${label}: TODAY!` : `${label}: ${Math.abs(diff)} days ago`);
-          }
-          ctx.fillStyle = "#f0d307";
-          ctx.fillRect(18, h - 62, w - 36, 46);
-          ctx.strokeStyle = "#1f192b";
-          ctx.lineWidth = 2;
-          ctx.strokeRect(18, h - 62, w - 36, 46);
-          ctx.fillStyle = "#1f192b";
-          ctx.font = "700 20px system-ui, sans-serif";
-          ctx.fillText(txt, w / 2, h - 32, w - 52);
-        }
-        ctx.textAlign = "left";
+        ctx.restore();
       }
     }
 
@@ -1774,6 +1772,8 @@
         document.querySelectorAll(".card-kind-btn").forEach((b) => b.classList.toggle("active-pill", b === btn));
         cardKind = btn.dataset.kind;
         $("fieldsBadge").hidden = cardKind !== "badge";
+        $("fieldsTodo").hidden = cardKind !== "todo";
+        updateTiming();
         $("fieldsMemo").hidden = cardKind !== "memo";
         $("fieldsCalendar").hidden = cardKind !== "calendar";
         $("cardOrientation").value = cardKind === "badge" ? "landscape" : "portrait";
@@ -1782,7 +1782,7 @@
     });
     for (const id of [
       "cardOrientation", "cardMode", "badgeOrg", "badgeTitle", "badgeSub", "badgeFoot",
-      "memoTitle", "memoBody", "calEventTitle", "calEventDate", "calAutoDaily"
+      "todoTitle", "todoBody", "memoTitle", "memoBody", "calEventTitle", "calEventDate", "calAutoDaily"
     ]) {
       $(id).addEventListener("input", () => schedulePreview(120));
       $(id).addEventListener("change", () => schedulePreview(40));
@@ -1839,7 +1839,7 @@
       return studioFetch(endpoint, {
         method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({...params, label, mode, orientation, encoded: btoa(binary),
-          host: $("hostInput").value.trim(), sleep_sec: Number($("scheduleSelect").value)})
+          host: $("hostInput").value.trim()})
       });
     }
 
@@ -2008,7 +2008,7 @@
         const ssid = $("bleSsid").value.trim();
         const pass = $("blePass").value;
         const url = $("blePullUrl").value.trim();
-        const sec = $("scheduleSelect").value || "3600";
+        const sec = Number($("scheduleSelect").value) || 3600;
         const savedP = waitForBleNotify((m) => m === "SAVED", 8000);
         await bleCtrlChr.writeValueWithResponse(textEnc.encode(`CONFIG:${ssid}\t${pass}\t${url}\t${sec}`));
         await savedP;
@@ -2039,7 +2039,7 @@
       const d = await res.json();
       const items = d.items || [];
       const grid = $("galleryGrid");
-      grid.innerHTML = "";
+      grid.replaceChildren();
       $("galleryEmpty").hidden = items.length > 0;
 
       for (const it of items) {
@@ -2100,20 +2100,85 @@
       }
     }
 
+    const kinds = {photo:"Photo",playlist:"Photo slideshow",calendar:"Calendar",
+      todo:"To-do list",badge:"Name badge",memo:"Memo"};
+    const intervals = {photo:3600,playlist:1800,calendar:"midnight",todo:7200,badge:0,memo:14400};
+    let publishedKind = "", savingTiming = false;
+    const holidays = {};
+    const hkFormatter = new Intl.DateTimeFormat("sv-SE", {
+      timeZone:"Asia/Hong_Kong", year:"numeric", month:"2-digit", day:"2-digit"
+    });
+    const hkDate = () => hkFormatter.format(new Date());
+    function timingKind() {
+      if (activeTab === "card") return cardKind;
+      if (activeTab === "gallery") return $("pullSourceSelect").value === "live_calendar" ? "calendar" : "playlist";
+      return "photo";
+    }
+    function timingText(value) {
+      const option = Array.from($("scheduleSelect").options).find(o => o.value === String(value));
+      return option?.textContent || ("Every " + value + " seconds");
+    }
+    function updateTiming() {
+      const kind = timingKind();
+      const select = $("scheduleSelect");
+      $("timingLabel").textContent = kinds[kind] + " · Wi-Fi update interval";
+      select.value = String(intervals[kind]);
+      if (!select.value) select.add(new Option(timingText(intervals[kind]),String(intervals[kind]),false,true));
+      select.disabled = savingTiming || !connected;
+      $("timingNote").textContent = !connected ? "Studio offline · Wi-Fi defaults" :
+        intervals[kind] === 0 ? "Manual wake with SW1 · Requires current firmware" :
+        publishedKind === kind ? "Applies at the next device check" : "Saved for " + kinds[kind];
+      $("timingList").replaceChildren(...Object.entries(kinds).flatMap(([key,name]) => {
+        const dt = document.createElement("dt"), dd = document.createElement("dd");
+        dt.textContent = name;
+        dd.textContent = timingText(intervals[key]);
+        return [dt,dd];
+      }));
+      $("liveTiming").hidden = !connected || !publishedKind;
+      if (publishedKind) $("liveTiming").textContent = "Published · "+kinds[publishedKind]+" · "+timingText(intervals[publishedKind]);
+    }
+    async function loadHolidays() {
+      const sources = ["./holidays.json"];
+      if (standalone) sources.push("https://www.1823.gov.hk/common/ical/tc.json");
+      for (const source of sources) {
+        try {
+          const response = await fetch(source,{signal:AbortSignal.timeout(5500)});
+          if (!response.ok) continue;
+          const feed = await response.json();
+          for (const event of feed.vcalendar[0].vevent) holidays[event.dtstart[0]] = event.summary;
+          if (activeTab === "card" && cardKind === "calendar") schedulePreview(0);
+        } catch { /* Keep the packaged 1823 data if cross-origin access is blocked. */ }
+      }
+    }
+    let previewDate = hkDate();
+    setInterval(() => {
+      const date = hkDate();
+      if (date === previewDate) return;
+      previewDate = date;
+      loadHolidays();
+      if (activeTab === "card") schedulePreview(0);
+    }, 30000);
+
     // Schedule & Pull Behavior controls
     $("scheduleSelect").addEventListener("change", async () => {
-      const sec = Number($("scheduleSelect").value);
-      await studioFetch("/api/schedule", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sleep_sec: sec }),
-      });
-      setToast("Updated auto-wake schedule (applies on next E-Ink wake).", "ok");
-      pollTelemetry();
+      const kind = timingKind(), value = $("scheduleSelect").value;
+      savingTiming = true;
+      $("scheduleSelect").disabled = true;
+      try {
+        const res = await studioFetch("/api/schedule", {
+          method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({kind, sleep_sec:value})
+        });
+        if (!res.ok) throw new Error("Could not save interval");
+        Object.assign(intervals,(await res.json()).config.intervals);
+        setToast(kinds[kind]+" · "+timingText(intervals[kind]),"ok");
+      } catch(e) { setToast(e.message,"err"); }
+      finally { savingTiming=false; updateTiming(); }
     });
 
     $("pullSourceSelect").addEventListener("change", async () => {
       const src = $("pullSourceSelect").value;
+      updateTiming();
       await studioFetch("/api/schedule", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2190,21 +2255,21 @@
         const frame = d.frame || {};
         const now = d.server_now || Math.floor(Date.now() / 1000);
 
-        if (cfg.sleep_sec && $("scheduleSelect").querySelector(`option[value="${cfg.sleep_sec}"]`)) {
-          $("scheduleSelect").value = String(cfg.sleep_sec);
-        }
+        if (!savingTiming && cfg.intervals) Object.assign(intervals, cfg.intervals);
+        publishedKind = frame.version ? cfg.active_kind : "";
         if (cfg.pull_source) {
           $("pullSourceSelect").value = cfg.pull_source;
         }
 
+        updateTiming();
         if (dev.seen_at) {
           const ago = Math.max(0, now - dev.seen_at);
-          const interval = dev.sleep_sec_assigned || cfg.sleep_sec || 3600;
+          const interval = dev.sleep_sec_assigned ?? cfg.sleep_sec ?? 3600;
           const nextIn = Math.max(0, interval - ago);
 
           $("deviceStateChip").className = "chip ok";
           $("deviceStateText").textContent =
-            nextIn > 0
+            interval === 0 ? "Manual wake · SW1" : nextIn > 0
               ? `Sleeping · Checked ${fmtDuration(ago)} ago · Next ~${fmtDuration(nextIn)}`
               : `Due to wake soon (last seen ${fmtDuration(ago)} ago)`;
 
@@ -2244,7 +2309,7 @@
       $("btnLocal").hidden = online;
       for (const id of ["btnShowActive","btnSend","btnSaveGallery","tab-gallery","deviceStateChip"])
         $(id).hidden = !online;
-      $("scheduleSelect").closest("label").hidden = !online;
+      updateTiming();
       $("calAutoDaily").closest("label").hidden = !online;
       $("hostInput").closest(".field").hidden = !online;
       $("btnQueueClear").closest(".field").hidden = !online;
@@ -2276,6 +2341,7 @@
         localStorage.setItem("studioPort", port);
       } catch (e) { setToast("Studio unavailable on port " + port + ". Check local network permission and the server port.", "err"); }
     };
+    loadHolidays();
     showServerControls(false);
     if (!standalone) connectStudio("").catch(() => setToast("Studio offline. Bluetooth available.", "warn"));
     setInterval(() => { if (connected) pollTelemetry(); }, 10000);

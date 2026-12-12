@@ -109,7 +109,20 @@ static const unsigned char color_lut[256] =
 /*********************************************************************
  * LOCAL VARIABLES
  */
+#include "freertos/semphr.h"
+
 static spi_device_handle_t m_spi_device;
+static SemaphoreHandle_t display_mutex;
+
+bool hal_epd_lock(bool wait)
+{
+    return xSemaphoreTake(display_mutex, wait ? portMAX_DELAY : 0) == pdTRUE;
+}
+
+void hal_epd_unlock(void)
+{
+    xSemaphoreGive(display_mutex);
+}
 static bool m_busy_active_low = true;   // JD7601 BUSY 低电平表示忙（极性自适应）
 static bool m_ignore_busy = false;      // BUSY 极性检测失败后忽略等待
 static uint8_t m_spectra_state = 0;     // 48色状态机：0 native/qual, 1 clear, 2 mono, 3 fast-color
@@ -550,6 +563,8 @@ static void epd_spectra_display_color(const uint8_t *index8, uint8_t mode)
 
 void hal_epd_init(void)
 {
+    display_mutex = xSemaphoreCreateMutex();
+    ESP_ERROR_CHECK(display_mutex ? ESP_OK : ESP_ERR_NO_MEM);
     gpio_config_t io_conf;
 
     // BUSY: input

@@ -24,6 +24,17 @@ static const char *NVS_NS = "eink_cfg";
 
 /* Retained across deep sleep so unchanged frames skip downloading & EPD refresh */
 static RTC_DATA_ATTR char s_last_version[64] = { 0 };
+static RTC_DATA_ATTR char s_last_studio[22];
+
+void wifi_pull_invalidate_frame(void)
+{
+    s_last_version[0] = '\0';
+}
+
+const char *wifi_pull_last_studio(void)
+{
+    return s_last_studio;
+}
 
 bool wifi_pull_get_url(char *buf, size_t len)
 {
@@ -161,7 +172,17 @@ static esp_err_t pull_from(const char *base_url, bool force_refresh, uint32_t *o
     const cJSON *j_mode  = cJSON_GetObjectItem(root, "mode");
     const cJSON *j_sleep = cJSON_GetObjectItem(root, "sleep_sec");
 
-    if (cJSON_IsNumber(j_sleep) && j_sleep->valueint >= 30) {
+    /* Only show numeric addresses. Never display URL credentials or paths. */
+    const char *host = strstr(base_url, "://");
+    host = host ? host + 3 : base_url;
+    if (*host && strlen(host) < sizeof(s_last_studio) &&
+        strspn(host, "0123456789.:") == strlen(host)) {
+        strlcpy(s_last_studio, host, sizeof(s_last_studio));
+    } else {
+        strlcpy(s_last_studio, "Custom URL", sizeof(s_last_studio));
+    }
+
+    if (cJSON_IsNumber(j_sleep) && (j_sleep->valuedouble == 0 || j_sleep->valueint >= 30)) {
         sleep_sec = (uint32_t)j_sleep->valueint;
         if (out_sleep_sec) *out_sleep_sec = sleep_sec;
     }

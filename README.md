@@ -36,6 +36,18 @@ Verified directly from the OSHWHub schematic (`3.7高耳机设计22` V1.0):
 
 ---
 
+## SW1 controls
+
+| From deep sleep | Action |
+| --- | --- |
+| Tap | Request the latest Wi-Fi frame |
+| Hold 2 seconds and release before 5 seconds | Open Bluetooth and Wi-Fi setup |
+| Hold for 5 seconds | Show device status on the portrait display |
+
+The status screen reads the battery locally. It shows estimated charge, voltage, the most recently recorded Wi-Fi signal, device IP, Studio address and wake interval. Missing readings appear as unknown. The gauge turns red at 20% or below.
+
+Release SW1 after the long press. From sleep, the board goes back to sleep while the status screen remains visible. During setup, the board stays in setup. In either case, wait for the dashboard refresh to finish, then tap SW1 to fetch the latest Studio image. A successful pull redraws even an unchanged frame. A Bluetooth-only image must be sent again.
+
 ## Estimated Battery Runtime (480 mAh LiPo)
 
 | Mode | Behavior | Est. Runtime (480 mAh) |

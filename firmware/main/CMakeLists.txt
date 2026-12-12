@@ -1,6 +1,7 @@
 idf_component_register(
     SRCS
         "main.c"
+        "status_screen.c"
         "hal_epd_370.c"
         "battery.c"
         "wifi_manager.c"

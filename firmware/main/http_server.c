@@ -8,7 +8,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
-#include "freertos/semphr.h"
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
@@ -22,7 +21,6 @@ static const char *TAG = "HTTP_SRV";
 #define SIZE_MONO    ((EPD_WIDTH * EPD_HEIGHT) / 8)   /*  43,200 bytes */
 
 static eink_http_callbacks_t s_cbs = { 0 };
-static SemaphoreHandle_t     s_epd_mutex = NULL;
 
 static void touch_activity(void)
 {
@@ -130,7 +128,7 @@ static esp_err_t display_post_handler(httpd_req_t *req)
     ESP_LOGI(TAG, "Received %u bytes for mode '%s', refreshing EPD...", (unsigned)received, mode);
     int64_t t0 = esp_timer_get_time();
 
-    xSemaphoreTake(s_epd_mutex, portMAX_DELAY);
+    hal_epd_lock(true);
     if (strcmp(mode, "qual") == 0) {
         hal_epd_display_pic48_mode(buf, 1);
     } else if (strcmp(mode, "fast") == 0) {
@@ -141,7 +139,7 @@ static esp_err_t display_post_handler(httpd_req_t *req)
     } else if (strcmp(mode, "mono") == 0) {
         hal_epd_display_mono(buf);
     }
-    xSemaphoreGive(s_epd_mutex);
+    hal_epd_unlock();
 
     heap_caps_free(buf);
     touch_activity();
@@ -162,10 +160,10 @@ static esp_err_t clear_post_handler(httpd_req_t *req)
     set_cors_headers(req);
 
     int64_t t0 = esp_timer_get_time();
-    xSemaphoreTake(s_epd_mutex, portMAX_DELAY);
+    hal_epd_lock(true);
     hal_epd_display_init();
     hal_epd_display_white();
-    xSemaphoreGive(s_epd_mutex);
+    hal_epd_unlock();
     touch_activity();
 
     int64_t elapsed_ms = (esp_timer_get_time() - t0) / 1000;
@@ -289,7 +287,6 @@ esp_err_t eink_http_server_start(const eink_http_callbacks_t *cbs)
     if (cbs) {
         s_cbs = *cbs;
     }
-    s_epd_mutex = xSemaphoreCreateMutex();
 
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.stack_size = 8192;

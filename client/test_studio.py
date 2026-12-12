@@ -1,5 +1,6 @@
 """Run with python -m unittest discover -s client."""
 import base64
+import datetime as dt
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +9,7 @@ from unittest.mock import patch
 from PIL import Image
 
 import discovery
+import hk_calendar
 import web_app as studio
 from dither import convert_image_full
 
@@ -31,6 +33,35 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(discovery.offer(query, 5050, 7), query + bytes.fromhex("13ba00000007"))
         for bad in [query[:-1], query + b"x", b"BEK2test"]:
             self.assertIsNone(discovery.offer(bad, 5050, 7))
+
+    def test_content_intervals(self):
+        data = dict(mode="mono", orientation="portrait", encoded=base64.b64encode(bytes(43200)).decode())
+        for kind, seconds in [("photo", 3600), ("badge", 0), ("todo", 7200), ("memo", 14400)]:
+            self.assertEqual(self.client.post("/api/send", json={**data, "kind":kind}).status_code, 200)
+            self.assertEqual(self.client.get("/frame/meta?bat_mv=3800").json["sleep_sec"], seconds)
+        self.client.post("/api/schedule", json={"kind":"todo", "sleep_sec":900})
+        self.assertEqual(self.client.get("/frame/meta").json["sleep_sec"], 14400)
+        self.client.post("/api/schedule", json={"pull_source":"playlist"})
+        self.assertEqual(self.client.get("/frame/meta").json["sleep_sec"], 1800)
+        item = self.client.post("/api/gallery/save", json={**data, "kind":"todo"}).json["item"]
+        self.client.post(f"/api/gallery/{item['id']}/activate", json={})
+        self.assertEqual(self.client.get("/frame/meta").json["sleep_sec"], 900)
+
+    @patch.object(hk_calendar, "_refresh_at", float("inf"))
+    def test_hk_midnight(self):
+        before = dt.datetime(2026, 2, 16, 23, 58, tzinfo=hk_calendar.HK)
+        with patch.object(studio, "hk_now", return_value=before), patch.object(hk_calendar, "hk_now", return_value=before):
+            self.client.post("/api/schedule", json={"pull_source":"live_calendar"})
+            first = self.client.get("/frame/meta?bat_mv=3800").json
+            self.assertEqual(first["sleep_sec"], 120)
+        after = before + dt.timedelta(minutes=2)
+        with patch.object(studio, "hk_now", return_value=after), patch.object(hk_calendar, "hk_now", return_value=after):
+            second = self.client.get("/frame/meta?bat_mv=3800").json
+            self.assertEqual(second["sleep_sec"], 86400)
+            self.assertNotEqual(first["version"], second["version"])
+            plan = hk_calendar.plan(after.date(), (480,720), "red", "", "")
+            self.assertEqual(plan["days"][16]["full"], "正月初一")
+            self.assertEqual(plan["days"][16]["name"], "農曆年初一")
 
     def test_pages_and_local_share_editor(self):
         with self.client.get("/") as response:

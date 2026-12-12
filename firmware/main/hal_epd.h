@@ -51,6 +51,8 @@
 
 /* Core EPD API */
 void hal_epd_init(void);
+bool hal_epd_lock(bool wait);
+void hal_epd_unlock(void);
 void hal_epd_display_init(void);
 void hal_epd_display_white(void);
 void hal_epd_display_black(void);

@@ -94,6 +94,7 @@ static void ble_epd_worker(void *arg)
     ble_epd_job_t *job = (ble_epd_job_t *)arg;
     int64_t t0 = esp_timer_get_time();
 
+    hal_epd_lock(true);
     ble_notify_str("REFRESHING");
     if (job->is_clear) {
         hal_epd_display_init();
@@ -109,6 +110,7 @@ static void ble_epd_worker(void *arg)
         hal_epd_display_mono(job->buf);
     }
 
+    hal_epd_unlock();
     if (job->buf) {
         heap_caps_free(job->buf);
     }

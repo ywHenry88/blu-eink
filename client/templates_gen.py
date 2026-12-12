@@ -7,7 +7,7 @@ without dithering speckle, supporting both Chinese (Traditional/Simplified) and 
 
 from __future__ import annotations
 
-import calendar
+import hk_calendar
 import datetime as dt
 from PIL import Image, ImageDraw
 
@@ -171,115 +171,14 @@ def render_calendar_card(
     orientation: str = "portrait",
     today: dt.date | None = None,
 ) -> Image.Image:
-    if today is None:
-        today = dt.date.today()
-
-    w, h = _canvas_size(orientation)
-    img = Image.new("RGB", (w, h), WHITE)
-    draw = ImageDraw.Draw(img)
-    accent_bg, accent_fg = ACCENT_MAP.get(accent, ACCENT_MAP["red"])
-    is_portrait = h > w
-
-    # Parse optional countdown date
-    countdown_text = ""
-    if event_date.strip():
-        try:
-            target = dt.date.fromisoformat(event_date.strip())
-            delta = (target - today).days
-            label = event_title.strip() or "Event"
-            if delta > 0:
-                countdown_text = f"{label}: {delta} day{'s' if delta != 1 else ''} left ({target.isoformat()})"
-            elif delta == 0:
-                countdown_text = f"{label}: TODAY!"
-            else:
-                countdown_text = f"{label}: {abs(delta)} day{'s' if abs(delta) != 1 else ''} ago"
-        except ValueError:
-            countdown_text = event_title.strip()
-    elif event_title.strip():
-        countdown_text = event_title.strip()
-
-    # Header banner
-    header_h = 112 if is_portrait else 86
-    draw.rectangle([0, 0, w, header_h], fill=accent_bg)
-    draw.rectangle([0, 0, w - 1, h - 1], outline=BLACK, width=3)
-
-    month_label = today.strftime("%B %Y")
-    weekday_label = today.strftime("%A")
-    day_num = str(today.day)
-
-    m_font = load_cjk_font(32 if is_portrait else 28, bold=True)
-    w_font = load_cjk_font(20, bold=False)
-    big_day_font = load_cjk_font(62 if is_portrait else 50, bold=True)
-
-    draw.text((28, 18 if is_portrait else 14), month_label, fill=accent_fg, font=m_font)
-    draw.text((28, 64 if is_portrait else 50), weekday_label, fill=accent_fg, font=w_font)
-
-    dbb = draw.textbbox((0, 0), day_num, font=big_day_font)
-    dw = dbb[2] - dbb[0]
-    draw.text((w - dw - 28, (header_h - (dbb[3] - dbb[1])) // 2 - dbb[1]), day_num, fill=accent_fg, font=big_day_font)
-
-    # Calendar Grid
-    cal = calendar.Calendar(firstweekday=6)  # Sunday first
-    weeks = cal.monthdayscalendar(today.year, today.month)
-    weekdays = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
-
-    pad_x = 22
-    grid_top = header_h + (22 if is_portrait else 14)
-    footer_h = 74 if countdown_text else 18
-    grid_bottom = h - footer_h
-    col_w = (w - pad_x * 2) / 7.0
-
-    wd_font = load_cjk_font(17, bold=True)
-    for col, wd in enumerate(weekdays):
-        cx = pad_x + col * col_w + col_w / 2
-        wb = draw.textbbox((0, 0), wd, font=wd_font)
-        ww = wb[2] - wb[0]
-        color = RED if col in (0, 6) else BLACK
-        draw.text((cx - ww / 2, grid_top), wd, fill=color, font=wd_font)
-
-    rows_top = grid_top + 32
-    row_h = (grid_bottom - rows_top) / max(len(weeks), 5)
-    num_font = load_cjk_font(24 if is_portrait else 22, bold=True)
-
-    for r_idx, week in enumerate(weeks):
-        for c_idx, d in enumerate(week):
-            if d == 0:
-                continue
-            cx = pad_x + c_idx * col_w + col_w / 2
-            cy = rows_top + r_idx * row_h + row_h / 2
-            s = str(d)
-            nb = draw.textbbox((0, 0), s, font=num_font)
-            nw = nb[2] - nb[0]
-            nh = nb[3] - nb[1]
-
-            if d == today.day:
-                rad = min(col_w, row_h) * 0.40
-                draw.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], fill=accent_bg)
-                fg = accent_fg
-            else:
-                fg = RED if c_idx in (0, 6) else BLACK
-
-            draw.text((cx - nw / 2, cy - nh / 2 - nb[1]), s, fill=fg, font=num_font)
-
-    # Countdown / Event Footer
-    if countdown_text:
-        fy = h - footer_h + 6
-        draw.rectangle([20, fy, w - 20, h - 16], fill=YELLOW, outline=BLACK, width=2)
-        c_font = load_cjk_font(21, bold=True)
-        cb = draw.textbbox((0, 0), countdown_text, font=c_font)
-        cw = cb[2] - cb[0]
-        ch = cb[3] - cb[1]
-        tx = max(30, (w - cw) // 2)
-        ty = fy + ((h - 16 - fy) - ch) // 2 - cb[1]
-        draw.text((tx, ty), countdown_text, fill=BLACK, font=c_font)
-
-    return img
+    return hk_calendar.render(today or hk_calendar.hk_now().date(), _canvas_size(orientation),
+                              accent, event_title.strip(), event_date.strip())
 
 
 def render_template_card(kind: str, params: dict) -> Image.Image:
     orientation = params.get("orientation", "portrait")
     if orientation == "auto":
-        orientation = "portrait" if kind in ("memo", "calendar") else "landscape"
+        orientation = "portrait" if kind in ("memo", "todo", "calendar") else "landscape"
 
     accent = params.get("accent", "red")
     if kind == "badge":
@@ -291,7 +190,7 @@ def render_template_card(kind: str, params: dict) -> Image.Image:
             accent=accent,
             orientation=orientation,
         )
-    if kind == "memo":
+    if kind in ("memo", "todo"):
         return render_memo_card(
             heading=params.get("title", "Today's Memo"),
             body=params.get("body", ""),

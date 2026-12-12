@@ -31,4 +31,7 @@ uint32_t wifi_pull_get_interval(void);
  */
 esp_err_t wifi_pull_run_once(bool force_refresh, uint32_t *out_sleep_sec);
 
+void wifi_pull_invalidate_frame(void);
+const char *wifi_pull_last_studio(void);
+
 #endif /* __WIFI_PULL_H__ */
