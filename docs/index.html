@@ -153,6 +153,7 @@
 
     /* Controls & Buttons */
     input[type="text"],
+    input[type="password"],
     input[type="number"],
     input[type="date"],
     textarea,
@@ -570,7 +571,8 @@
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 0;
-      width: min(92vw, 480px);
+      width: min(94vw, 510px);
+      max-height: 92dvh;
       box-shadow: 0 20px 50px rgb(0 0 0 / 0.35);
     }
     dialog::backdrop {
@@ -598,15 +600,28 @@
       gap: 8px;
       align-items: center;
     }
-    .code-box {
-      flex: 1;
-      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      font-size: 0.82rem;
-      padding: 7px 10px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      overflow-x: auto;
+    .dlg-body { grid-template-columns:minmax(0,1fr); gap:0; padding:0 20px 20px; }
+    .dlg-head { padding:14px 0; background:var(--surface); }
+    .dlg-head h2 { font-size:1.16rem; }
+    .setup-step,.setup-options { display:grid; gap:10px; grid-template-columns:minmax(0,1fr); }
+    .setup-step,.setup-more { padding:16px 0; border-bottom:1px solid var(--border); }
+    .setup-more + .field,.setup-options { padding-top:14px; }
+    .setup-more summary { cursor:pointer; font-weight:650; }
+    .setup-step h3 { margin:0; font-size:1rem; }
+    .dlg-body p,#setupMessage,#calendarStatus { margin:0; color:var(--muted); font-size:.87rem; line-height:1.45; }
+    .dlg-body button { min-height:38px; white-space:normal; }
+    .dlg-body label { color:var(--text); }
+    .dlg-body input { min-height:42px; width:100%; }
+    .password-row { display:flex; position:relative; align-items:center; }
+    #blePass { padding-right:70px; }
+    #showPass { position:absolute; right:4px; background:none; border:0; color:var(--accent); }
+    #setupMessage { position:sticky; top:0; z-index:2; background:var(--surface-2); padding:12px; overflow-wrap:anywhere; }
+    #setupMessage[data-kind="err"] { color:var(--err); }
+    #setupMessage[data-kind="ok"], #studioStatus[data-ready="true"] { color:var(--ok); }
+    @media (max-width:480px) {
+      .dlg-body { padding:0 14px 14px; }
+      .dlg-body input { font-size:1rem; }
+      .dlg-body .pill-row { flex-wrap:wrap; }
     }
     #fileInput { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
     .sidebar-shell,.stage-card,.workspace,.field,.row-2 > *,.code-row > * { min-width:0; }
@@ -645,7 +660,7 @@
         <h1>3.7" Blu-Eink Studio</h1>
         <span id="deviceStateChip" class="chip" title="E-Ink power & connection state">
           <span class="dot"></span>
-          <span id="deviceStateText">Waiting for first pull…</span>
+          <span id="deviceStateText">Waiting for the display…</span>
         </span>
         <span id="batteryChip" class="chip" hidden></span>
         <span id="syncChip" class="chip" hidden></span>
@@ -653,13 +668,13 @@
 
       <div class="top-controls">
         <span id="liveTiming" class="chip" hidden></span>
-        <button id="btnShowActive" type="button" class="sm" title="View the frame currently queued on the Pull Server">
-          Active Frame
+        <button id="btnShowActive" type="button" class="sm" title="Preview the image saved for the display">
+          Current image
         </button>
-        <button id="btnConnectBle" class="sm" type="button">Connect BLE</button>
-        <button id="btnLocal" class="sm" type="button">Connect Studio</button>
+        <button id="btnConnectBle" class="sm" type="button">Connect display</button>
+        <button id="btnLocal" class="sm" type="button">Find Studio</button>
         <button id="btnOpenSettings" type="button" class="sm">
-          Device &amp; Settings
+          Settings
         </button>
       </div>
     </header>
@@ -681,7 +696,7 @@
             <option value="300">Every 5 minutes</option>
             <option value="900">Every 15 minutes</option>
             <option value="1800">Every 30 minutes</option>
-            <option value="3600" selected>Every 1 hour</option>
+            <option value="3600" selected>Every hour</option>
             <option value="7200">Every 2 hours</option>
             <option value="10800">Every 3 hours</option>
             <option value="14400">Every 4 hours</option>
@@ -691,7 +706,7 @@
             <option value="midnight">Daily at midnight (HKT)</option>
           </select>
           <small id="timingNote" role="status"></small>
-          <details><summary>All update intervals</summary><dl id="timingList"></dl></details>
+          <details><summary>All schedules</summary><dl id="timingList"></dl></details>
         </div>
         <div class="tabpanels">
           <!-- TAB 1: PHOTO STUDIO -->
@@ -715,7 +730,7 @@
                   </select>
                 </div>
                 <div class="field">
-                  <label>Rotate Source</label>
+                  <label>Rotate photo</label>
                   <div class="pill-row">
                     <button id="btnTurnCCW" type="button" class="sm" style="flex:1">↺ 90°</button>
                     <button id="btnTurnCW" type="button" class="sm" style="flex:1">↻ 90°</button>
@@ -724,7 +739,7 @@
               </div>
 
               <div class="field">
-                <label>1-Click E-Ink Look Presets</label>
+                <label>Photo style</label>
                 <div class="pill-row">
                   <button type="button" class="sm preset-btn active-pill" data-preset="natural">Natural</button>
                   <button type="button" class="sm preset-btn" data-preset="vivid">Vivid E-Ink</button>
@@ -738,8 +753,8 @@
                 <div class="field">
                   <label for="fit">Framing</label>
                   <select id="fit">
-                    <option value="cover" selected>Cover (Fill screen)</option>
-                    <option value="contain">Contain (Fit whole)</option>
+                    <option value="cover" selected>Fill screen</option>
+                    <option value="contain">Fit entire photo</option>
                     <option value="stretch">Stretch</option>
                   </select>
                 </div>
@@ -750,7 +765,7 @@
               </div>
 
               <div class="field">
-                <label>Pad / Background Color</label>
+                <label>Background color</label>
                 <div class="swatches" id="bgSwatches">
                   <button type="button" class="swatch" data-bg="white" aria-pressed="true" title="White" style="background:#ffffff"></button>
                   <button type="button" class="swatch" data-bg="black" aria-pressed="false" title="Black" style="background:#1f192b"></button>
@@ -772,19 +787,19 @@
                   </select>
                 </div>
                 <div class="field">
-                  <label for="dither">Dithering</label>
+                  <label for="dither">Color blending</label>
                   <select id="dither">
-                    <option value="floyd" selected>Floyd-Steinberg</option>
-                    <option value="halftone">Smooth Halftone</option>
-                    <option value="bayer">Bayer Ordered</option>
-                    <option value="none">None (Solid)</option>
-                    <option value="text">Solid B&amp;W text</option>
+                    <option value="floyd" selected>Natural shading</option>
+                    <option value="halftone">Smooth dots</option>
+                    <option value="bayer">Even dots</option>
+                    <option value="none">Solid colors</option>
+                    <option value="text">Sharp black and white text</option>
                   </select>
                 </div>
               </div>
 
               <details class="fold">
-                <summary>Fine-Tune Tone &amp; Caption Overlay</summary>
+                <summary>Adjust photo and add a caption</summary>
                 <div class="fold-body">
                   <div class="field">
                     <label for="brightness">Brightness <span id="valBrightness">1.00</span></label>
@@ -803,8 +818,8 @@
                     <input id="sharpness" type="range" min="0.5" max="2.5" step="0.1" value="1.0" />
                   </div>
                   <div class="field">
-                    <label for="caption">Optional Caption Banner</label>
-                    <input id="caption" type="text" placeholder="e.g. Annual Dinner 2026 · Table 8" />
+                    <label for="caption">Caption (optional)</label>
+                    <input id="caption" type="text" placeholder="Add a caption" />
                   </div>
                   <div class="row-2">
                     <select id="captionPos" aria-label="Caption position">
@@ -846,10 +861,10 @@
                   </select>
                 </div>
                 <div class="field">
-                  <label for="cardMode">Render Mode</label>
+                  <label for="cardMode">Display colors</label>
                   <select id="cardMode">
                     <option value="6color" selected>6-Color Crisp (Fast)</option>
-                    <option value="qual">48-Color Spectra</option>
+                    <option value="qual">48 colors</option>
                     <option value="mono">B&amp;W Fast</option>
                   </select>
                 </div>
@@ -869,20 +884,20 @@
               <!-- Badge fields -->
               <div id="fieldsBadge" class="field" style="gap:10px">
                 <div class="field">
-                  <label for="badgeOrg">Header / Organization</label>
-                  <input id="badgeOrg" type="text" value="ETAK INTERNATIONAL LTD" />
+                  <label for="badgeOrg">Company</label>
+                  <input id="badgeOrg" type="text" value="Visco Technology" />
                 </div>
                 <div class="field">
-                  <label for="badgeTitle">Main Name / Title</label>
-                  <input id="badgeTitle" type="text" value="意得國際 · VIP Desk" />
+                  <label for="badgeTitle">Name or title</label>
+                  <input id="badgeTitle" type="text" value="" />
                 </div>
                 <div class="field">
-                  <label for="badgeSub">Subtitle / Role</label>
-                  <input id="badgeSub" type="text" value="Annual Dinner 2026 · Table 01" />
+                  <label for="badgeSub">Role or subtitle</label>
+                  <input id="badgeSub" type="text" value="" />
                 </div>
                 <div class="field">
-                  <label for="badgeFoot">Footer Note</label>
-                  <input id="badgeFoot" type="text" value="Welcome · December 05" />
+                  <label for="badgeFoot">Note at the bottom</label>
+                  <input id="badgeFoot" type="text" value="" />
                 </div>
               </div>
 
@@ -890,21 +905,17 @@
                 <label for="todoTitle">List heading</label>
                 <input id="todoTitle" value="To-do list" />
                 <label for="todoBody">Tasks, one per line</label>
-                <textarea id="todoBody" rows="6">[x] Confirm booking
-[ ] Prepare slides
-[ ] Send reminders</textarea>
+                <textarea id="todoBody" rows="6" placeholder="One task per line"></textarea>
               </div>
               <!-- Memo fields -->
               <div id="fieldsMemo" class="field" style="gap:10px" hidden>
                 <div class="field">
                   <label for="memoTitle">Heading</label>
-                  <input id="memoTitle" type="text" value="Today's Focus" />
+                  <input id="memoTitle" type="text" value="" />
                 </div>
                 <div class="field">
-                  <label for="memoBody">Checklist / Quote</label>
-                  <textarea id="memoBody">• Confirm guest seating plan
-• Test 3.7" E-Ink table cards
-• Prepare keynote slides</textarea>
+                  <label for="memoBody">Note</label>
+                  <textarea id="memoBody" placeholder="Write your note"></textarea>
                 </div>
               </div>
 
@@ -915,17 +926,18 @@
                   <span id="holidayNames" lang="zh-HK"></span>
                 </div>
                 <div class="field">
-                  <label for="calEventTitle">Countdown / Event Label (optional)</label>
-                  <input id="calEventTitle" type="text" placeholder="e.g. Project Launch" value="New Year 2027" />
+                  <label for="calEventTitle">Event name (optional)</label>
+                  <input id="calEventTitle" type="text" value="" />
                 </div>
                 <div class="field">
-                  <label for="calEventDate">Target Date (optional)</label>
-                  <input id="calEventDate" type="date" value="2027-01-01" />
+                  <label for="calEventDate">Event date (optional)</label>
+                  <input id="calEventDate" type="date" value="" />
                 </div>
                 <label style="display:flex;align-items:center;gap:8px;font-size:0.83rem;cursor:pointer;">
                   <input id="calAutoDaily" type="checkbox" checked />
-                  <span>Keep calendar and countdown current on Wi-Fi pulls</span>
+                  <span>Auto-update calendar</span>
                 </label>
+                <small id="calendarStatus" role="status"></small>
               </div>
             </div>
           </section>
@@ -934,16 +946,16 @@
           <section role="tabpanel" id="panel-gallery" aria-labelledby="tab-gallery" hidden>
             <div class="panel-inner">
               <div class="field">
-                <label for="pullSourceSelect">Wi-Fi Pull Behavior</label>
+                <label for="pullSourceSelect">When the display wakes up</label>
                 <select id="pullSourceSelect">
-                  <option value="single">Show Latest Sent Frame</option>
-                  <option value="playlist">Auto-Rotate Starred Playlist on Each Wake</option>
-                  <option value="live_calendar">Auto-Update Daily Calendar</option>
+                  <option value="single">Show the latest image</option>
+                  <option value="playlist">Show the next starred image</option>
+                  <option value="live_calendar">Update the calendar</option>
                 </select>
               </div>
 
               <div id="galleryEmpty" style="font-size:0.84rem;color:var(--muted);padding:16px 4px;text-align:center;">
-                No saved frames yet. Click <strong>Save to Gallery</strong> below any preview to build a collection or automatic slideshow!
+                No saved images yet. Click <strong>Save to Gallery</strong> below any preview to build a collection or automatic slideshow!
               </div>
               <div id="galleryGrid" class="gallery-grid"></div>
             </div>
@@ -955,8 +967,8 @@
       <main class="stage-card">
         <div class="stage-toolbar">
           <div class="pill-row">
-            <button id="btnViewDithered" type="button" class="sm active-pill">E-Ink Dithered</button>
-            <button id="btnViewOriginal" type="button" class="sm">Original Crop</button>
+            <button id="btnViewDithered" type="button" class="sm active-pill">Display preview</button>
+            <button id="btnViewOriginal" type="button" class="sm">Original</button>
             <button id="btnPixel1x" type="button" class="sm" title="Toggle true 1:1 pixel view">1:1 Pixels</button>
             <button id="btnResetCrop" type="button" class="sm" hidden>Reset Crop &amp; Sliders</button>
           </div>
@@ -982,16 +994,16 @@
         <progress id="bleProgress" max="100" value="0" style="width:100%;height:8px;" hidden></progress>
 
         <div class="stage-footer">
-          <div id="toastMsg" class="toast">Ready.</div>
+          <div id="toastMsg" role="status" class="toast">Ready.</div>
           <div class="pill-row">
             <button id="btnSaveGallery" type="button" disabled>Save to Gallery</button>
             <a id="downloadLink" download="blu-eink-preview.png" style="text-decoration:none" hidden>
               <button type="button">Download PNG</button>
             </a>
-            <button id="btnSendBle" type="button" disabled title="Send directly via Web Bluetooth (hold SW1 2s on boot to enable BLE)">
+            <button id="btnSendBle" type="button" disabled title="Send once using Bluetooth">
               Send via Bluetooth
             </button>
-            <button id="btnSend" type="button" class="primary" disabled>Send to E-Ink</button>
+            <button id="btnSend" type="button" class="primary" disabled>Send via Wi-Fi</button>
           </div>
         </div>
       </main>
@@ -1002,61 +1014,79 @@
   <dialog id="settingsDialog" closedby="any" aria-labelledby="settingsTitle">
     <div class="dlg-body">
       <div class="dlg-head">
-        <h2 id="settingsTitle">Device &amp; Studio Settings</h2>
+        <h2 id="settingsTitle">Display &amp; Studio</h2>
         <form method="dialog"><button type="submit" class="sm">Close</button></form>
       </div>
-
-      <div class="field">
-        <label id="studioStatus">Studio disconnected</label>
-        <div class="code-row">
-          <div id="pullUrlBox" class="code-box">auto</div>
-          <button id="btnCopyPullUrl" type="button" class="sm">Copy</button>
+      <div id="setupMessage" role="status" hidden></div>
+      <section class="setup-step">
+        <h3>Connect your display</h3>
+        <p id="pairHint">Hold <strong>SW1</strong> for 2–3 seconds, release it, then choose <strong>Blu-Eink-3.7</strong> when prompted.</p>
+        <button id="pairDisplay" type="button" class="primary">Connect with Bluetooth</button>
+      </section>
+      <section class="setup-step">
+        <h3>Set up Wi-Fi</h3>
+        <p>Use the same Wi-Fi network as your computer. The display needs 2.4 GHz.</p>
+        <div class="field">
+          <label for="bleSsid">Wi-Fi name</label>
+          <input id="bleSsid" name="network" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" />
         </div>
-      </div>
-
-      <div class="field">
-        <label for="hostInput">E-Ink IP / Hostname (optional — enables instant push when awake)</label>
-        <div class="code-row">
-          <input id="hostInput" type="text" placeholder="Optional" />
-          <button id="btnPingDevice" type="button" class="sm">Check HTTP</button>
+        <div class="field">
+          <label for="blePass">Wi-Fi password</label>
+          <div class="password-row">
+            <input id="blePass" type="password" autocomplete="new-password" maxlength="63" />
+            <button type="button" id="showPass" aria-controls="blePass" aria-label="Show password" title="Show password">Show</button>
+          </div>
         </div>
-      </div>
-
-      <div class="field">
-        <label>Screen Maintenance</label>
-        <div class="pill-row">
-          <button id="btnQueueClear" type="button" class="sm">Queue Clear White (Pull/Push)</button>
-          <button id="btnHttpSleep" type="button" class="sm">Force Deep Sleep (if awake)</button>
-        </div>
-      </div>
-
-      <details class="fold">
-        <summary>Configure Wi-Fi &amp; Pull URL via Bluetooth</summary>
-        <div class="fold-body">
-          <div class="field">
-            <label for="bleSsid">Wi-Fi SSID</label>
-            <input id="bleSsid" type="text" placeholder="Your 2.4 GHz Wi-Fi name" />
-          </div>
-          <div class="field">
-            <label for="blePass">Wi-Fi Password</label>
-            <input id="blePass" type="password" placeholder="Wi-Fi password" />
-          </div>
-          <div class="field">
-            <label for="blePullUrl">Pull server (auto or URL)</label>
-            <input id="blePullUrl" type="text" value="auto" />
-          </div>
+        <button id="btnBleSaveCfg" type="button">Save Wi-Fi settings</button>
+      </section>
+      <section class="setup-step">
+        <h3>Studio on this computer</h3>
+        <p id="studioStatus">Checking connection…</p>
+        <button id="linkStudio" type="button">Find Studio</button>
+      </section>
+      <details class="setup-more">
+        <summary>Screen controls</summary>
+        <div class="setup-options">
+          <strong>Over Bluetooth</strong>
           <div class="pill-row">
-            <button id="btnBleSaveCfg" type="button" class="sm primary">Save via Bluetooth</button>
-            <button id="btnBleSleep" type="button" class="sm">Sleep via BLE</button>
-            <button id="btnBleClear" type="button" class="sm">Clear White via BLE</button>
+            <button id="btnBleSleep" type="button" class="sm">Put to sleep</button>
+            <button id="btnBleClear" type="button" class="sm">Clear screen now</button>
+          </div>
+          <div id="wifiClear" class="field">
+            <strong>Over Wi-Fi</strong>
+            <button id="btnQueueClear" type="button" class="sm">Send a blank screen</button>
           </div>
         </div>
       </details>
-
+      <details class="setup-more">
+        <summary>Advanced settings</summary>
+        <div class="setup-options">
+          <div id="portField" class="field">
+            <label for="studioPort">Studio port on this computer</label>
+            <div class="code-row">
+              <input id="studioPort" type="number" min="1" max="65535" placeholder="Automatic" />
+              <button id="findPort" type="button" class="sm">Connect</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="blePullUrl">Studio address for the display</label>
+            <input id="blePullUrl" type="text" placeholder="Find automatically" autocomplete="off" spellcheck="false" />
+            <p>Leave blank for automatic discovery. Saved with your Wi-Fi settings.</p>
+          </div>
+          <div id="directControls" class="field">
+            <label for="hostInput">Display address for direct updates (optional)</label>
+            <input id="hostInput" type="text" placeholder="IP address or device name" />
+            <div class="pill-row">
+              <button id="btnPingDevice" type="button" class="sm">Check connection</button>
+              <button id="btnHttpSleep" type="button" class="sm">Put to sleep over Wi-Fi</button>
+            </div>
+          </div>
+        </div>
+      </details>
       <div class="field">
-        <label>Studio Color Theme</label>
+        <strong>Appearance</strong>
         <div class="pill-row" id="themeButtons">
-          <button type="button" class="sm" data-scheme="light dark">System Default</button>
+          <button type="button" class="sm" data-scheme="light dark">Match device</button>
           <button type="button" class="sm" data-scheme="light">Light</button>
           <button type="button" class="sm" data-scheme="dark">Dark</button>
         </div>
@@ -1126,13 +1156,28 @@
       localStorage.setItem("blu_eink_host", $("hostInput").value.trim());
     });
 
-    $("btnCopyPullUrl").addEventListener("click", async () => {
-      await navigator.clipboard.writeText($("pullUrlBox").textContent.trim());
-      $("btnCopyPullUrl").textContent = "Copied!";
-      setTimeout(() => ($("btnCopyPullUrl").textContent = "Copy"), 1500);
+    function passwordVisible(show) {
+      $("blePass").type = show ? "text" : "password";
+      $("showPass").textContent = show ? "Hide" : "Show";
+      $("showPass").title = show ? "Hide password" : "Show password";
+      $("showPass").setAttribute("aria-label", $("showPass").title);
+    }
+    $("showPass").onclick = () => passwordVisible($("blePass").type === "password");
+    dlg.addEventListener("close", () => {
+      passwordVisible(false);
+      $("blePass").value = "";
+      $("setupMessage").hidden = true;
+      dlg.scrollTop = 0;
     });
 
     function setToast(msg, kind = "") {
+      if (dlg.open) {
+        const status = $("setupMessage");
+        status.textContent = msg;
+        status.dataset.kind = kind;
+        status.hidden = false;
+        return;
+      }
       const el = $("toastMsg");
       el.textContent = msg;
       el.className = "toast" + (kind ? " " + kind : "");
@@ -1205,7 +1250,7 @@
 
       const orientLabel = isPortrait ? "Portrait" : "Landscape";
       $("canvasMeta").textContent =
-        `${data.width} × ${data.height} (${orientLabel}) · ${data.payload_bytes.toLocaleString()} B`;
+        `${orientLabel} · ${data.width} × ${data.height}`;
 
       $("downloadLink").href = lastPreviewUrl;
       $("downloadLink").hidden = false;
@@ -1408,14 +1453,14 @@
         ctx.fillRect(0, 0, w, hh);
         ctx.fillStyle = fg;
         ctx.font = `700 ${isP ? 24 : 22}px system-ui, sans-serif`;
-        ctx.fillText($("badgeOrg").value.trim(), 28, hh / 2 + 8);
+        ctx.fillText($("badgeOrg").value.trim(), 28, hh / 2 + 8, w - 56);
 
         ctx.fillStyle = "#1f192b";
         ctx.font = `700 ${isP ? 50 : 58}px system-ui, sans-serif`;
         ctx.fillText($("badgeTitle").value.trim(), 32, hh + (isP ? 105 : 88), w - 64);
 
         ctx.fillStyle = bg;
-        ctx.fillRect(32, hh + (isP ? 132 : 112), 68, 6);
+        if ($("badgeSub").value.trim()) ctx.fillRect(32, hh + (isP ? 132 : 112), 68, 6);
 
         ctx.fillStyle = "#1f192b";
         ctx.font = `500 ${isP ? 26 : 28}px system-ui, sans-serif`;
@@ -1474,7 +1519,9 @@
             ctx.font = "700 " + size + "px system-ui, 'Microsoft JhengHei', sans-serif";
             ctx.fillStyle = color;
             ctx.textAlign = align;
-            ctx.fillText(text,Math.round(x),Math.round(y),max);
+            const metrics = ctx.measureText(text);
+            const offset = (metrics.actualBoundingBoxAscent-metrics.actualBoundingBoxDescent)/2;
+            ctx.fillText(text,Math.round(x),Math.round(y+offset),max);
           }
         }
         ctx.restore();
@@ -1571,7 +1618,7 @@
       const { outIdx, outImg } = quantizeCanvas(srcImg.data, w, h, mode, dither);
       const bytes = encodeHardwareBytes(outIdx, w, h, orient, mode);
       const params = activeTab === "card" ? buildCardPayload() : {};
-      const label = activeTab === "card" ? (cardKind === "calendar" ? params.event_title || "Calendar" : params.title) : currentFile.name;
+      const label = activeTab === "card" ? (cardKind === "calendar" ? params.event_title || "Calendar" : params.title || params.org || "Card") : currentFile.name;
       currentFrame = { bytes, params, label, mode, orientation: orient };
       const original = work.toDataURL();
       work.getContext("2d").putImageData(outImg, 0, 0);
@@ -1811,7 +1858,7 @@
       const url = `${studioBase}/api/active_preview.png?t=${Date.now()}`;
       const res = await fetch(url);
       if (!res.ok) {
-        setToast("No active frame queued on server yet.", "warn");
+        setToast("No image has been sent yet.", "warn");
         return;
       }
       currentFrame = null;
@@ -1827,10 +1874,10 @@
       $("previewImg").src = url;
       $("previewImg").hidden = false;
       $("emptyState").hidden = true;
-      setToast("Showing currently queued Pull Server frame.");
+      setToast("Showing the image saved for the next update.");
     });
 
-    // 5. Smart Send to E-Ink & Save to Gallery
+    // 5. Smart Send via Wi-Fi & Save to Gallery
     async function postCurrentFrame(endpoint) {
       const {bytes, params, label, mode, orientation} = selectedFrame();
       let binary = "";
@@ -1845,16 +1892,16 @@
 
     $("btnSend").addEventListener("click", async () => {
       $("btnSend").disabled = true;
-      setToast("Preparing & sending frame to E-Ink…");
+      setToast("Sending to Studio…");
       try {
         const res = await postCurrentFrame("/api/send");
         const d = await res.json();
         if (!res.ok) throw new Error(d.error || "Send failed");
         if (d.delivered === "pushed_live") {
           const sec = ((d.push_info?.refresh_ms || 0) / 1000).toFixed(1);
-          setToast(`Displayed live on E-Ink (${d.mode}, ${sec}s)!`, "ok");
+          setToast(`Display updated in ${sec}s.`, "ok");
         } else {
-          setToast(`Queued for Wi-Fi Pull (${d.mode}) — tap SW1 on E-Ink to refresh now, or wait for auto-wake!`, "ok");
+          setToast(`Image saved. Press SW1 once to update now.`, "ok");
         }
         pollTelemetry();
       } catch (err) {
@@ -1913,30 +1960,38 @@
 
     async function ensureBleConnected() {
       if (!navigator.bluetooth) {
-        throw new Error("Bluetooth needs a supported browser on HTTPS or localhost.");
+        throw new Error("Open Studio in Chrome or Edge on this computer or on GitHub Pages to use Bluetooth.");
       }
       if (bleDevice?.gatt?.connected && bleCtrlChr && bleDataChr) {
         return;
       }
-      setToast("Select 'Blu-Eink-3.7' in the Bluetooth picker (hold SW1 2s at boot to advertise)…");
+      setToast("Hold SW1 for 2–3 seconds, then choose Blu-Eink-3.7.");
       bleDevice = await navigator.bluetooth.requestDevice({
         filters: [{ services: [BLE_SVC_UUID] }, { namePrefix: "Blu-Eink" }],
         optionalServices: [BLE_SVC_UUID],
       });
       bleDevice.addEventListener("gattserverdisconnected", () => {
-        $("btnConnectBle").textContent = "Connect BLE";
+        $("btnConnectBle").textContent = "Connect display";
         bleCtrlChr = bleDataChr = null;
+        $("pairDisplay").hidden = false;
+        $("btnBleSaveCfg").classList.remove("primary");
+        $("pairHint").textContent = "Disconnected. Hold SW1 for 2–3 seconds and choose Blu-Eink-3.7 to reconnect.";
+        if (dlg.open) $("setupMessage").hidden = true;
       });
       const server = await bleDevice.gatt.connect();
       const svc = await server.getPrimaryService(BLE_SVC_UUID);
       bleCtrlChr = await svc.getCharacteristic(BLE_CTRL_UUID);
       bleDataChr = await svc.getCharacteristic(BLE_DATA_UUID);
       await bleCtrlChr.startNotifications();
-      $("btnConnectBle").textContent = "BLE connected";
+      $("btnConnectBle").textContent = "Display connected";
+      $("pairDisplay").hidden = true;
+      $("btnBleSaveCfg").classList.add("primary");
+      $("pairHint").textContent = "Connected to Blu-Eink-3.7 via Bluetooth.";
+      setToast("Display connected.", "ok");
       try {
         const status = await svc.getCharacteristic("4e490004-b5a3-f393-e0a9-e50e24dcca9e");
         const st = JSON.parse(textDec.decode(await status.readValue()));
-        $("btnConnectBle").textContent = "BLE · " + st.bat_pct + "%";
+        $("btnConnectBle").textContent = "Connected · " + st.bat_pct + "%";
       } catch { /* Status is optional. */ }
       bleCtrlChr.addEventListener("characteristicvaluechanged", (e) => {
         const msg = textDec.decode(e.target.value);
@@ -1944,7 +1999,17 @@
       });
     }
 
-    $("btnConnectBle").addEventListener("click", () => ensureBleConnected().catch(e => setToast(e.message, "err")));
+    function bluetoothError(err) {
+      if (err.name === "NotFoundError") return "No display selected. Hold SW1 for 2–3 seconds, then try again.";
+      if (err.name === "NetworkError") return "Connection lost. Wake the display and try again.";
+      return err.message;
+    }
+    $("btnConnectBle").onclick = $("pairDisplay").onclick = async () => {
+      $("pairDisplay").disabled = $("btnConnectBle").disabled = true;
+      try { await ensureBleConnected(); }
+      catch (err) { setToast(bluetoothError(err), "err"); }
+      finally { $("pairDisplay").disabled = $("btnConnectBle").disabled = false; }
+    };
     $("btnBleSleep").addEventListener("click", async () => {
       try {
         await ensureBleConnected();
@@ -1993,7 +2058,7 @@
         await bleCtrlChr.writeValueWithResponse(textEnc.encode("COMMIT"));
         const doneMsg = await doneP;
         const sec = (Number(doneMsg.split(":")[1] || 0) / 1000).toFixed(1);
-        setToast(`Updated via Bluetooth (${mode}) in ${sec}s!`, "ok");
+        setToast(`Display updated in ${sec}s.`, "ok");
       } catch (err) {
         setToast(err.message, "err");
       } finally {
@@ -2003,23 +2068,42 @@
     });
 
     $("btnBleSaveCfg").addEventListener("click", async () => {
+      const ssid = $("bleSsid").value;
+      const pass = $("blePass").value;
+      const url = $("blePullUrl").value.trim() || "auto";
+      if (!ssid.trim() && !pass && url === "auto") {
+        $("bleSsid").focus();
+        return setToast("Enter your Wi-Fi name first.", "warn");
+      }
+      if ((!ssid.trim() && pass) || textEnc.encode(ssid).length > 32 || textEnc.encode(pass).length > 63) {
+        return setToast("Check the Wi-Fi name and password. The name can be up to 32 bytes and the password up to 63.", "warn");
+      }
+      if (url !== "auto" && (!/^https?:\/\/[^\s]+$/i.test(url) || textEnc.encode(url).length > 191)) {
+        return setToast("Check the Studio address under Advanced settings or leave it blank.", "warn");
+      }
+      if ([ssid, pass, url].some(v => v.includes("\t"))) return setToast("Remove any tab characters and try again.", "warn");
+      $("btnBleSaveCfg").disabled = true;
       try {
         await ensureBleConnected();
-        const ssid = $("bleSsid").value.trim();
-        const pass = $("blePass").value;
-        const url = $("blePullUrl").value.trim();
         const sec = Number($("scheduleSelect").value) || 3600;
-        const savedP = waitForBleNotify((m) => m === "SAVED", 8000);
-        await bleCtrlChr.writeValueWithResponse(textEnc.encode(`CONFIG:${ssid}\t${pass}\t${url}\t${sec}`));
-        await savedP;
+        setToast("Saving settings on the display…");
+        await Promise.all([
+          waitForBleNotify(m => m === "SAVED", 8000),
+          bleCtrlChr.writeValueWithResponse(textEnc.encode(`CONFIG:${ssid}\t${pass}\t${url}\t${sec}`))
+        ]);
+        $("blePass").value = "";
+        passwordVisible(false);
         dlg.close();
-        setToast("Wi-Fi & Pull URL saved via Bluetooth! E-Ink is rebooting.", "ok");
+        setToast("Settings saved. The display is restarting and will try to join Wi-Fi.", "ok");
       } catch (err) {
-        setToast(err.message, "err");
+        setToast(bluetoothError(err), "err");
+      } finally {
+        $("btnBleSaveCfg").disabled = false;
       }
     });
 
     $("btnBleClear").addEventListener("click", async () => {
+      if (!confirm("Clear the display now? This will replace the current image with a blank screen.")) return;
       try {
         await ensureBleConnected();
         dlg.close();
@@ -2027,7 +2111,7 @@
         const doneP = waitForBleNotify((m) => m.startsWith("DONE:"), 60000);
         await bleCtrlChr.writeValueWithResponse(textEnc.encode("CLEAR"));
         await doneP;
-        setToast("Cleared screen to white via Bluetooth!", "ok");
+        setToast("Screen cleared.", "ok");
       } catch (err) {
         setToast(err.message, "err");
       }
@@ -2048,10 +2132,10 @@
         card.innerHTML = `
           <div class="gal-thumb"><img src="${studioBase}/api/gallery/${it.id}/preview.png" alt="" loading="lazy" /></div>
           <div class="gal-title"></div>
-          <div style="font-size:0.72rem;color:var(--muted)">${it.width}×${it.height} · ${it.mode}</div>
+          <div style="font-size:0.72rem;color:var(--muted)">${it.width}×${it.height}</div>
           <div class="gal-actions">
-            <button type="button" data-act="send" title="Send to E-Ink">Send</button>
-            <button type="button" data-act="star" class="${it.in_playlist ? "active-pill" : ""}" title="Include in Auto-Rotate Playlist">
+            <button type="button" data-act="send" title="Send via Wi-Fi">Send</button>
+            <button type="button" data-act="star" class="${it.in_playlist ? "active-pill" : ""}" title="Include in slideshow">
               ${it.in_playlist ? "★ In List" : "☆ List"}
             </button>
             <button type="button" data-act="del" title="Delete">✕</button>
@@ -2071,13 +2155,13 @@
             });
             const jr = await r.json();
             if (r.ok) {
-              $("previewImg").src = `/api/gallery/${it.id}/preview.png`;
+              $("previewImg").src = `${studioBase}/api/gallery/${it.id}/preview.png`;
               $("previewImg").hidden = false;
               $("emptyState").hidden = true;
               setToast(
                 jr.delivered === "pushed_live"
                   ? `Displayed "${it.title}" live!`
-                  : `Queued "${it.title}" — tap SW1 or wait for wake!`,
+                  : `Saved "${it.title}". Press SW1 to update now.`,
                 "ok"
               );
               pollTelemetry();
@@ -2111,22 +2195,36 @@
     const hkDate = () => hkFormatter.format(new Date());
     function timingKind() {
       if (activeTab === "card") return cardKind;
-      if (activeTab === "gallery") return $("pullSourceSelect").value === "live_calendar" ? "calendar" : "playlist";
+      if (activeTab === "gallery") {
+        const source = $("pullSourceSelect").value;
+        return source === "live_calendar" ? "calendar" : source === "playlist" ? "playlist" : publishedKind || "photo";
+      }
       return "photo";
     }
     function timingText(value) {
       const option = Array.from($("scheduleSelect").options).find(o => o.value === String(value));
       return option?.textContent || ("Every " + value + " seconds");
     }
+    function updateCalendarStatus() {
+      const offline = connected && $("calAutoDaily").checked && intervals.calendar === "midnight"
+        && $("cardMode").value === "6color";
+      $("calendarStatus").textContent = !connected ? "Bluetooth sends a single image" :
+        !$("calAutoDaily").checked ? "Single image" :
+        offline ? "Updates at Hong Kong midnight, even with the PC off after the first Wi-Fi sync." :
+        "PC required. For offline updates, select 6-Color Crisp and midnight HKT.";
+    }
+    for (const id of ["calAutoDaily", "cardMode"]) $(id).addEventListener("change", updateCalendarStatus);
     function updateTiming() {
+      updateCalendarStatus();
       const kind = timingKind();
       const select = $("scheduleSelect");
-      $("timingLabel").textContent = kinds[kind] + " · Wi-Fi update interval";
+      $("timing").hidden = !connected;
+      $("timingLabel").textContent = kinds[kind] + " · Update schedule";
       select.value = String(intervals[kind]);
       if (!select.value) select.add(new Option(timingText(intervals[kind]),String(intervals[kind]),false,true));
       select.disabled = savingTiming || !connected;
-      $("timingNote").textContent = !connected ? "Studio offline · Wi-Fi defaults" :
-        intervals[kind] === 0 ? "Manual wake with SW1 · Requires current firmware" :
+      $("timingNote").textContent = !connected ? "Connect Studio to change the schedule" :
+        intervals[kind] === 0 ? "Press SW1 to update" :
         publishedKind === kind ? "Applies at the next device check" : "Saved for " + kinds[kind];
       $("timingList").replaceChildren(...Object.entries(kinds).flatMap(([key,name]) => {
         const dt = document.createElement("dt"), dd = document.createElement("dd");
@@ -2135,7 +2233,7 @@
         return [dt,dd];
       }));
       $("liveTiming").hidden = !connected || !publishedKind;
-      if (publishedKind) $("liveTiming").textContent = "Published · "+kinds[publishedKind]+" · "+timingText(intervals[publishedKind]);
+      if (publishedKind) $("liveTiming").textContent = "Wi-Fi · "+kinds[publishedKind]+" · "+timingText(intervals[publishedKind]);
     }
     async function loadHolidays() {
       const sources = ["./holidays.json"];
@@ -2184,25 +2282,26 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pull_source: src }),
       });
-      setToast(`Wi-Fi Pull mode set to: ${$("pullSourceSelect").selectedOptions[0].text}`, "ok");
+      setToast(`On wake · ${$("pullSourceSelect").selectedOptions[0].text}`, "ok");
       pollTelemetry();
     });
 
     // Settings dialog actions
     $("btnPingDevice").addEventListener("click", async () => {
       const host = $("hostInput").value.trim();
-      if (!host) return;
-      setToast(`Checking ${host}…`);
+      if (!host) return setToast("Enter the display address first.", "warn");
+      setToast("Checking the display…");
       const res = await studioFetch(`/api/status?host=${encodeURIComponent(host)}`);
       const d = await res.json();
       if (d.online) {
-        setToast(`E-Ink is AWAKE at ${d.ip} (Bat ${d.battery_pct}%, ${d.battery_mv} mV)!`, "ok");
+        setToast("The display is awake and connected.", "ok");
       } else {
-        setToast(`E-Ink is currently in Deep Sleep (normal for Wi-Fi Pull — tap SW1 to wake).`, "warn");
+        setToast("No reply. Hold SW1 for 2–3 seconds, then try again.", "warn");
       }
     });
 
     $("btnQueueClear").addEventListener("click", async () => {
+      if (!confirm("Replace the saved image with a blank screen? The display will clear on its next update.")) return;
       const res = await studioFetch("/api/queue_clear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2214,7 +2313,7 @@
         setToast(
           d.delivered === "pushed_live"
             ? "Screen cleared to white!"
-            : "Clear White queued — tap SW1 or wait for next wake!",
+            : "The screen will clear on the next update. Press SW1 to update now.",
           "ok"
         );
         pollTelemetry();
@@ -2223,6 +2322,7 @@
 
     $("btnHttpSleep").addEventListener("click", async () => {
       const host = $("hostInput").value.trim();
+      if (!host) return setToast("Enter the display address first.", "warn");
       const res = await studioFetch("/api/device/sleep", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2231,9 +2331,9 @@
       const d = await res.json();
       if (res.ok) {
         dlg.close();
-        setToast("E-Ink entered deep sleep.", "ok");
+        setToast("The display is asleep.", "ok");
       } else {
-        setToast(d.error || "Already sleeping.", "warn");
+        setToast("The display did not reply. It may already be asleep.", "warn");
       }
     });
 
@@ -2269,31 +2369,33 @@
 
           $("deviceStateChip").className = "chip ok";
           $("deviceStateText").textContent =
-            interval === 0 ? "Manual wake · SW1" : nextIn > 0
+            interval === 0 ? "Manual updates · SW1" : nextIn > 0
               ? `Sleeping · Checked ${fmtDuration(ago)} ago · Next ~${fmtDuration(nextIn)}`
               : `Due to wake soon (last seen ${fmtDuration(ago)} ago)`;
 
           if (dev.bat_pct != null && dev.bat_mv != null) {
             $("batteryChip").hidden = false;
-            $("batteryChip").textContent = `Bat ${dev.bat_pct}% (${(dev.bat_mv / 1000).toFixed(2)}V) · ${dev.rssi} dBm`;
+            $("batteryChip").textContent = `Battery ${dev.bat_pct}%`;
           }
         }
 
         if (cfg.pull_source === "playlist") {
           $("syncChip").hidden = false;
           $("syncChip").className = "chip ok";
-          $("syncChip").textContent = `Playlist Auto-Rotate (${d.playlist_count || 0} starred)`;
+          $("syncChip").textContent = `Slideshow (${d.playlist_count || 0} starred)`;
         } else if (cfg.pull_source === "live_calendar") {
           $("syncChip").hidden = false;
           $("syncChip").className = "chip ok";
-          $("syncChip").textContent = "Live Daily Calendar";
+          $("syncChip").textContent = "Live calendar";
         } else if (frame.version) {
           $("syncChip").hidden = false;
           const synced = dev.synced_version && dev.synced_version === frame.version;
           $("syncChip").className = synced ? "chip ok" : "chip warn";
-          $("syncChip").textContent = synced ? "✓ Displayed on E-Ink" : "⏳ Queued for Next Wake / SW1";
+          $("syncChip").textContent = synced ? "Image received" : "Waiting for the next update";
         }
-      } catch (_) {}
+      } catch {
+        if (connected) showServerControls(false);
+      }
     }
 
     let studioBase = "";
@@ -2311,12 +2413,14 @@
         $(id).hidden = !online;
       updateTiming();
       $("calAutoDaily").closest("label").hidden = !online;
-      $("hostInput").closest(".field").hidden = !online;
-      $("btnQueueClear").closest(".field").hidden = !online;
+      $("directControls").hidden = $("wifiClear").hidden = !online;
+      $("portField").hidden = !standalone;
+      $("linkStudio").hidden = online;
+      $("studioStatus").dataset.ready = String(online);
       if (!online) {
         $("batteryChip").hidden = $("syncChip").hidden = true;
         if (activeTab === "gallery") selectTab($("tab-photo"));
-        $("studioStatus").textContent = "Bluetooth only";
+        $("studioStatus").textContent = "Studio is disconnected. Bluetooth is available for sending a single image.";
       }
     }
     async function connectStudio(base) {
@@ -2324,23 +2428,38 @@
       if (!res.ok) throw new Error("Studio unavailable");
       const info = await res.json();
       if (info.protocol !== 1) throw new Error("Update Studio on this PC.");
-      studioBase = base;
+      studioBase = new URL(res.url).origin;
       showServerControls(true);
-      $("studioStatus").textContent = info.discovery ? "LAN discovery enabled" : "LAN discovery unavailable";
+      $("studioStatus").textContent = info.discovery ? "Connected. The display can find Studio automatically." : "Connected. Automatic discovery is unavailable. Check the address in Advanced settings.";
       await pollTelemetry();
+      if (!connected) throw new Error("Studio disconnected");
     }
-    $("btnLocal").onclick = async () => {
-      if (!standalone) {
-        try { await connectStudio(""); } catch (e) { setToast(e.message, "err"); }
-        return;
+    async function findStudio(manual) {
+      const port = $("studioPort").value;
+      if (manual && (!port || !$("studioPort").checkValidity())) {
+        return setToast("Enter the port number shown when Studio starts.", "warn");
       }
-      const port = prompt("Studio port on this computer", localStorage.getItem("studioPort") || "5050");
-      if (!port || !/^\d{1,5}$/.test(port) || Number(port) > 65535) return;
+      const buttons = [$("btnLocal"), $("linkStudio"), $("findPort")];
+      buttons.forEach(b => b.disabled = true);
+      setToast("Looking for Studio on this computer…");
       try {
-        await connectStudio("http://127.0.0.1:" + port);
-        localStorage.setItem("studioPort", port);
-      } catch (e) { setToast("Studio unavailable on port " + port + ". Check local network permission and the server port.", "err"); }
-    };
+        const saved = localStorage.getItem("studioPort");
+        const ports = manual ? [port] : [saved, "5050", "5051", "5052"].filter(p => p && /^\d{1,5}$/.test(p));
+        for (const p of new Set(standalone ? ports : [""])) {
+          try {
+            await connectStudio(p ? "http://127.0.0.1:" + p : "");
+            if (p) localStorage.setItem("studioPort", p);
+            return setToast("Studio connected.", "ok");
+          } catch { /* Try the next local Studio address. */ }
+        }
+        if (!dlg.open) dlg.showModal();
+        setToast("Studio wasn't found. Start Studio on this computer, allow local network access, then try again.", "warn");
+      } finally {
+        buttons.forEach(b => b.disabled = false);
+      }
+    }
+    $("btnLocal").onclick = $("linkStudio").onclick = () => findStudio(false);
+    $("findPort").onclick = () => findStudio(true);
     loadHolidays();
     showServerControls(false);
     if (!standalone) connectStudio("").catch(() => setToast("Studio offline. Bluetooth available.", "warn"));

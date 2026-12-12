@@ -1,0 +1,96 @@
+#include "calendar_sync.h"
+#include "hal_epd.h"
+#include "wifi_pull.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_netif_sntp.h"
+#include "nvs.h"
+#include <string.h>
+#include <sys/time.h>
+
+static bool loaded, enabled;
+static calendar_config_t config;
+static const char *TAG = "CALENDAR";
+
+bool calendar_active(void)
+{
+    if (!loaded) {
+        nvs_handle_t handle;
+        if (nvs_open("eink_cfg", NVS_READONLY, &handle)==ESP_OK) {
+            size_t size=sizeof(config);
+            enabled=nvs_get_blob(handle,"calendar_v1",&config,&size)==ESP_OK && size==sizeof(config);
+            nvs_close(handle);
+        }
+        loaded=true;
+    }
+    return enabled;
+}
+
+static void save(const calendar_config_t *opts)
+{
+    if (calendar_active() == (opts!=NULL) && (!opts || !memcmp(opts,&config,sizeof(config)))) return;
+    nvs_handle_t handle;
+    esp_err_t err=nvs_open("eink_cfg",NVS_READWRITE,&handle);
+    if (err==ESP_OK) {
+        err=opts ? nvs_set_blob(handle,"calendar_v1",opts,sizeof(config)) : nvs_erase_key(handle,"calendar_v1");
+        if (err==ESP_OK) err=nvs_commit(handle);
+        nvs_close(handle);
+    }
+    if (err!=ESP_OK) ESP_LOGE(TAG,"Saving calendar: %s",esp_err_to_name(err));
+    enabled=opts!=NULL;
+    if (opts) config=*opts;
+}
+
+void calendar_stop(void)
+{
+    save(NULL);
+}
+
+void calendar_accept(const cJSON *options)
+{
+    double epoch=cJSON_GetNumberValue(cJSON_GetObjectItem(options,"epoch"));
+    if (!(epoch>=1735689600.0 && epoch<4133980800.0)) {
+        calendar_stop();
+        return;
+    }
+    struct timeval tv={.tv_sec=(time_t)epoch};
+    settimeofday(&tv,NULL);
+    calendar_config_t next={.accent=3};
+    const cJSON *rot=cJSON_GetObjectItem(options,"rotation");
+    const cJSON *accent=cJSON_GetObjectItem(options,"accent");
+    const cJSON *target=cJSON_GetObjectItem(options,"target");
+    const char *title=cJSON_GetStringValue(cJSON_GetObjectItem(options,"title"));
+    if (cJSON_IsNumber(rot) && rot->valueint>=0 && rot->valueint<=3) next.orientation=rot->valueint;
+    if (cJSON_IsNumber(accent) && (accent->valueint==0 || accent->valueint==2 ||
+            accent->valueint==5 || accent->valueint==6)) next.accent=accent->valueint;
+    if (cJSON_IsNumber(target) && target->valueint>0 && target->valueint<3000000) next.target_day=target->valueint;
+    if (title) strlcpy(next.title,title,sizeof(next.title));
+    save(&next);
+    ESP_LOGI(TAG,"Calendar armed, HKT midnight in %lu s",(unsigned long)calendar_until_midnight(tv.tv_sec));
+}
+
+bool calendar_offline(bool connected)
+{
+    if (!calendar_active()) return false;
+    if (connected) {
+        esp_sntp_config_t ntp=ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+        if (esp_netif_sntp_init(&ntp)==ESP_OK) {
+            esp_netif_sntp_sync_wait(pdMS_TO_TICKS(3000));
+            esp_netif_sntp_deinit();
+        }
+    }
+    uint8_t *raw=heap_caps_malloc(720*480/2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+    if (!raw) return false;
+    time_t now=time(NULL);
+    bool ok=calendar_render(raw,now,&config);
+    if (ok) {
+        ESP_LOGI(TAG,"Rendering offline calendar at %lld",(long long)now);
+        hal_epd_display_init();
+        hal_epd_display_raw4bpp(raw);
+        wifi_pull_invalidate_frame();
+    } else {
+        ESP_LOGW(TAG,"Clock unavailable, keeping previous display");
+    }
+    heap_caps_free(raw);
+    return ok;
+}

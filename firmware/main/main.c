@@ -1,3 +1,4 @@
+#include "calendar_sync.h"
 #include <stdio.h>
 #include <time.h>
 #include <stdbool.h>
@@ -154,6 +155,27 @@ static void remember_schedule(uint32_t seconds)
     wake_at = seconds ? (int64_t)time(NULL) + seconds : 0;
 }
 
+static void schedule_after_pull(uint32_t seconds, int64_t started_us)
+{
+    if (calendar_active()) {
+        uint32_t until = calendar_until_midnight(time(NULL));
+        // A frame fetched just before midnight may finish refreshing on the next date.
+        remember_schedule(seconds <= 30 && until > 86300 ? 1 : until);
+    } else {
+        remember_schedule(seconds);
+        if (wake_at) wake_at -= (esp_timer_get_time()-started_us)/1000000;
+    }
+}
+
+static void fallback_calendar(void)
+{
+    if (calendar_offline(wifi_manager_is_connected())) {
+        remember_schedule(calendar_until_midnight(time(NULL)));
+    } else {
+        remember_schedule(3600);
+    }
+}
+
 static uint32_t remaining_sleep(void)
 {
     if (!status.pull || !status.interval) return 0;
@@ -259,11 +281,15 @@ void app_main(void)
     if (!setup_hold && has_pull_url && wifi_manager_is_connected()) {
         uint32_t next_sleep_s = wifi_pull_get_interval();
         bool force = (wake_cause == ESP_SLEEP_WAKEUP_EXT0);
-        time_t started = time(NULL);
+        int64_t started = esp_timer_get_time();
         esp_err_t err = wifi_pull_run_once(force, &next_sleep_s);
         if (err == ESP_OK) {
-            remember_schedule(next_sleep_s);
-            if (wake_at) wake_at = (int64_t)started + next_sleep_s;
+            schedule_after_pull(next_sleep_s, started);
+            enter_deep_sleep(remaining_sleep());
+        }
+
+        if (calendar_active()) {
+            fallback_calendar();
             enter_deep_sleep(remaining_sleep());
         }
 
@@ -275,6 +301,11 @@ void app_main(void)
             enter_deep_sleep(retry_s);
         }
         ESP_LOGW(TAG, "Pull failed (%s); enabling HTTP and BLE setup", esp_err_to_name(err));
+    }
+
+    if (!setup_hold && has_pull_url && calendar_active()) {
+        fallback_calendar();
+        enter_deep_sleep(remaining_sleep());
     }
 
     /* Setup / Push mode: start both HTTP server and BLE ('Blu-Eink-3.7') */
@@ -318,17 +349,19 @@ void app_main(void)
             }
             ESP_LOGI(TAG, "SW1: fetching latest frame from setup");
             uint32_t next_sleep_s = wifi_pull_get_interval();
-            time_t started = time(NULL);
+            int64_t started = esp_timer_get_time();
             esp_err_t err = wifi_pull_run_once(true, &next_sleep_s);
-            hal_epd_unlock();
             if (err == ESP_OK) {
-                remember_schedule(next_sleep_s);
-                if (wake_at) wake_at = (int64_t)started + next_sleep_s;
+                schedule_after_pull(next_sleep_s, started);
+                retry_s = 0;
+            } else if (calendar_active()) {
+                fallback_calendar();
                 retry_s = 0;
             } else {
                 ESP_LOGW(TAG, "SW1 pull failed (%s); tap to retry", esp_err_to_name(err));
                 retry_s = next_sleep_s && next_sleep_s < 300 ? next_sleep_s : 300;
             }
+            hal_epd_unlock();
             on_activity();
         }
 

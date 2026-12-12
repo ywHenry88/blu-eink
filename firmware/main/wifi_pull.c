@@ -1,3 +1,4 @@
+#include "calendar_sync.h"
 #include "wifi_pull.h"
 #include "discovery.h"
 #include "battery.h"
@@ -190,7 +191,7 @@ static esp_err_t pull_from(const char *base_url, bool force_refresh, uint32_t *o
     if (!cJSON_IsString(j_ver) || !j_ver->valuestring[0]) {
         ESP_LOGI(TAG, "No frame published on server yet");
         cJSON_Delete(root);
-        return ESP_OK;
+        return calendar_active() ? ESP_ERR_NOT_FOUND : ESP_OK;
     }
 
     char version[64] = { 0 };
@@ -199,9 +200,12 @@ static esp_err_t pull_from(const char *base_url, bool force_refresh, uint32_t *o
     if (cJSON_IsString(j_mode) && j_mode->valuestring[0]) {
         strlcpy(mode, j_mode->valuestring, sizeof(mode));
     }
+    cJSON *calendar = cJSON_DetachItemFromObject(root,"calendar");
     cJSON_Delete(root);
 
     if (!force_refresh && strcmp(version, s_last_version) == 0) {
+        calendar_accept(calendar);
+        cJSON_Delete(calendar);
         ESP_LOGI(TAG, "Frame version '%s' unchanged — skipping EPD refresh", version);
         return ESP_OK;
     }
@@ -214,12 +218,14 @@ static esp_err_t pull_from(const char *base_url, bool force_refresh, uint32_t *o
     } else if (strcmp(mode, "mono") == 0) {
         expected_len = SIZE_MONO;
     } else {
+        cJSON_Delete(calendar);
         ESP_LOGE(TAG, "Unknown mode '%s'", mode);
         return ESP_ERR_INVALID_ARG;
     }
 
     uint8_t *frame_buf = (uint8_t *)heap_caps_malloc(expected_len, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!frame_buf) {
+        cJSON_Delete(calendar);
         ESP_LOGE(TAG, "PSRAM alloc failed (%u bytes)", (unsigned)expected_len);
         return ESP_ERR_NO_MEM;
     }
@@ -231,12 +237,15 @@ static esp_err_t pull_from(const char *base_url, bool force_refresh, uint32_t *o
     size_t got = 0;
     err = http_get_to_buf(frame_url, frame_buf, expected_len, &got);
     if (err != ESP_OK || got != expected_len) {
+        cJSON_Delete(calendar);
         ESP_LOGE(TAG, "Frame download failed (err=%s, got=%u/%u)",
                  esp_err_to_name(err), (unsigned)got, (unsigned)expected_len);
         heap_caps_free(frame_buf);
         return ESP_FAIL;
     }
 
+    calendar_accept(calendar);
+    cJSON_Delete(calendar);
     int64_t t0 = esp_timer_get_time();
     if (strcmp(mode, "qual") == 0) {
         hal_epd_display_pic48_mode(frame_buf, 1);

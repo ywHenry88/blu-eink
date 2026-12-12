@@ -146,6 +146,7 @@ def _get_studio_cfg() -> dict:
         "pull_source": cfg.get("pull_source", "single"),  # single | playlist | live_calendar
         "playlist_cursor": int(cfg.get("playlist_cursor", 0)),
         "calendar_params": cfg.get("calendar_params", {}),
+        "calendar_layout": cfg.get("calendar_layout", 1),
         "calendar_rendered_date": cfg.get("calendar_rendered_date", ""),
     })
 
@@ -157,6 +158,7 @@ def _activate(cfg, kind, params):
         cfg["pull_source"] = "live_calendar"
         cfg["calendar_params"] = {k: params[k] for k in
             ("event_title", "event_date", "mode", "orientation", "accent") if k in params}
+        cfg["calendar_layout"] = 2
         cfg["calendar_rendered_date"] = params.get("calendar_date") or hk_now().date().isoformat()
     _schedule(cfg)
     _write_json(STUDIO_CFG, cfg)
@@ -224,7 +226,8 @@ def _maybe_refresh_dynamic_frame(is_esp32_pull: bool) -> dict:
     if source == "live_calendar":
         today_iso = hk_now().date().isoformat()
         meta = _read_json(FRAME_META, {})
-        if cfg.get("calendar_rendered_date") != today_iso or not FRAME_BIN.is_file():
+        if (cfg.get("calendar_rendered_date") != today_iso or not FRAME_BIN.is_file()
+                or cfg.get("calendar_layout") != 2):
             cparams = cfg.get("calendar_params") or {"orientation": "portrait", "accent": "red"}
             card_img = render_template_card("calendar", cparams)
             mode = cparams.get("mode", "6color")
@@ -242,6 +245,7 @@ def _maybe_refresh_dynamic_frame(is_esp32_pull: bool) -> dict:
                 sleep_sec=sleep_sec,
                 label=f"Live Calendar ({today_iso})",
             )
+            cfg["calendar_layout"] = 2
             cfg["calendar_rendered_date"] = today_iso
             _write_json(STUDIO_CFG, cfg)
         meta["sleep_sec"] = sleep_sec
@@ -374,7 +378,24 @@ def frame_meta():
     meta["sleep_sec"] = sleep_sec
     # Keep device metadata within the ESP32's 511-byte receive buffer, even for CJK labels.
     if is_esp32:
-        return jsonify({k: meta[k] for k in ("version", "mode", "size", "sleep_sec")})
+        reply = {k: meta[k] for k in ("version", "mode", "size", "sleep_sec")}
+        if (cfg["pull_source"] == "live_calendar" and cfg["intervals"]["calendar"] == "midnight"
+                and meta["mode"] == "6color"):
+            params = cfg["calendar_params"]
+            try:
+                target = dt.date.fromisoformat(params.get("event_date") or "")
+                target_day = (target - dt.date(1970, 1, 1)).days
+            except (ValueError, TypeError):
+                target_day = 0
+            title = str(params.get("event_title") or "").strip()
+            reply["calendar"] = {
+                "epoch": int(hk_now().timestamp()),
+                "rotation": {"portrait_180": 1, "landscape": 2, "landscape_180": 3}.get(meta.get("orientation"), 0),
+                "accent": {"black": 0, "yellow": 2, "blue": 5, "green": 6}.get(params.get("accent"), 3),
+                "title": title[:40] if title.isascii() and title.isprintable() else "",
+                "target": target_day,
+            }
+        return jsonify(reply)
     return jsonify(meta)
 
 

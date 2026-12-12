@@ -1,3 +1,4 @@
+#include "calendar_sync.h"
 #include "ble_service.h"
 #include "battery.h"
 #include "hal_epd.h"
@@ -95,6 +96,8 @@ static void ble_epd_worker(void *arg)
     int64_t t0 = esp_timer_get_time();
 
     hal_epd_lock(true);
+    calendar_stop();
+    wifi_pull_invalidate_frame();
     ble_notify_str("REFRESHING");
     if (job->is_clear) {
         hal_epd_display_init();

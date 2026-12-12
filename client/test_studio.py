@@ -54,6 +54,7 @@ class StudioTest(unittest.TestCase):
             self.client.post("/api/schedule", json={"pull_source":"live_calendar"})
             first = self.client.get("/frame/meta?bat_mv=3800").json
             self.assertEqual(first["sleep_sec"], 120)
+            self.assertEqual(first["calendar"]["epoch"], int(before.timestamp()))
         after = before + dt.timedelta(minutes=2)
         with patch.object(studio, "hk_now", return_value=after), patch.object(hk_calendar, "hk_now", return_value=after):
             second = self.client.get("/frame/meta?bat_mv=3800").json
@@ -62,6 +63,23 @@ class StudioTest(unittest.TestCase):
             plan = hk_calendar.plan(after.date(), (480,720), "red", "", "")
             self.assertEqual(plan["days"][16]["full"], "正月初一")
             self.assertEqual(plan["days"][16]["name"], "農曆年初一")
+
+    @patch.object(hk_calendar, "_refresh_at", float("inf"))
+    def test_calendar_metadata(self):
+        data = dict(mode="6color", orientation="landscape", kind="calendar",
+                    event_title="香港", accent="blue",
+                    encoded=base64.b64encode(bytes(172800)).decode())
+        self.assertEqual(self.client.post("/api/send", json=data).status_code, 200)
+        response = self.client.get("/frame/meta?bat_mv=3800")
+        self.assertLess(len(response.data), 512)
+        self.assertEqual(response.json["calendar"]["rotation"], 2)
+        self.assertEqual(response.json["calendar"]["accent"], 5)
+        self.client.post("/api/schedule", json={"kind":"calendar", "sleep_sec":3600})
+        self.assertNotIn("calendar", self.client.get("/frame/meta?bat_mv=3800").json)
+        self.client.post("/api/schedule", json={"kind":"calendar", "sleep_sec":"midnight"})
+        for extra in ({"auto_daily_calendar":False}, {"kind":"photo"}):
+            self.client.post("/api/send", json={**data, **extra})
+            self.assertNotIn("calendar", self.client.get("/frame/meta?bat_mv=3800").json)
 
     def test_pages_and_local_share_editor(self):
         with self.client.get("/") as response:

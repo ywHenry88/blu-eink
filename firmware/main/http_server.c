@@ -1,3 +1,4 @@
+#include "calendar_sync.h"
 #include "http_server.h"
 #include "hal_epd.h"
 #include "battery.h"
@@ -129,6 +130,8 @@ static esp_err_t display_post_handler(httpd_req_t *req)
     int64_t t0 = esp_timer_get_time();
 
     hal_epd_lock(true);
+    calendar_stop();
+    wifi_pull_invalidate_frame();
     if (strcmp(mode, "qual") == 0) {
         hal_epd_display_pic48_mode(buf, 1);
     } else if (strcmp(mode, "fast") == 0) {
@@ -161,6 +164,8 @@ static esp_err_t clear_post_handler(httpd_req_t *req)
 
     int64_t t0 = esp_timer_get_time();
     hal_epd_lock(true);
+    calendar_stop();
+    wifi_pull_invalidate_frame();
     hal_epd_display_init();
     hal_epd_display_white();
     hal_epd_unlock();
@@ -262,22 +267,33 @@ static esp_err_t root_get_handler(httpd_req_t *req)
 {
     touch_activity();
     static const char *html =
-        "<!doctype html><html><head><meta charset='utf-8'><title>Blu-Eink Setup</title>"
-        "<style>body{font-family:system-ui,sans-serif;max-width:440px;margin:32px auto;padding:0 16px}"
-        "input,button{width:100%;padding:10px;margin:6px 0;box-sizing:border-box}"
-        "label{font-size:13px;font-weight:600;display:block;margin-top:8px}</style></head><body>"
-        "<h2>3.7\" Blu-Eink Wi-Fi Pull Setup</h2>"
-        "<form onsubmit=\"event.preventDefault();"
-        "const q=new URLSearchParams({ssid:s.value,pass:p.value,pull_url:u.value,pull_sec:iv.value});"
-        "fetch('/config?'+q,{method:'POST'}).then(r=>r.json()).then(d=>alert(JSON.stringify(d)))\">"
-        "<label>Wi-Fi SSID</label><input id='s' placeholder='MyWiFi' required>"
-        "<label>Wi-Fi Password</label><input id='p' type='password' placeholder='Password'>"
-        "<label>Pull Server URL (leave blank for Push mode)</label>"
-        "<input id='u' placeholder='http://192.168.1.100:5050'>"
-        "<label>Pull Sleep Interval (seconds, default 3600 = 1 hr)</label>"
-        "<input id='iv' type='number' value='3600' min='30'>"
-        "<button type='submit'>Save &amp; Reboot</button></form>"
-        "<p><a href='/status'>View JSON /status</a></p></body></html>";
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Display Wi-Fi settings</title>"
+        "<style>body{font:16px/1.5 system-ui,sans-serif;max-width:440px;margin:32px auto;padding:0 16px;color:#172338}"
+        "input,button,select{width:100%;font:inherit;padding:10px;margin:6px 0;box-sizing:border-box;border:1px solid #9ba8bc;border-radius:8px}"
+        "button{margin-top:18px;background:#1849bc;color:white}summary{cursor:pointer;margin:12px 0}h1{font-size:24px}"
+        "label{font-weight:600;display:block;margin-top:8px}</style></head><body>"
+        "<h1>Connect your display</h1><p>Use the same 2.4 GHz Wi-Fi network as your computer.</p>"
+        "<form id=\"setup\"><label for=\"s\">Wi-Fi name</label><input id=\"s\" autocapitalize=\"none\" autocomplete=\"off\" maxlength=\"32\" required>"
+        "<label for=\"p\">Wi-Fi password</label><input id=\"p\" type=\"password\" autocomplete=\"new-password\" maxlength=\"63\">"
+        "<details><summary>Advanced settings</summary>"
+        "<label for=\"u\">Studio address</label><input id=\"u\" placeholder=\"Find automatically\">"
+        "<label for=\"iv\">Default update schedule</label><select id=\"iv\"><option value=\"900\">Every 15 minutes</option>"
+        "<option value=\"1800\">Every 30 minutes</option><option value=\"3600\" selected>Every hour</option>"
+        "<option value=\"7200\">Every 2 hours</option><option value=\"86400\">Every day</option></select>"
+        "<label><input type=\"checkbox\" id=\"manual\" style=\"width:auto\"> Only receive images sent directly</label></details>"
+        "<button id=\"save\">Save and restart</button></form><p role=\"status\" id=\"result\"></p>"
+        "<script>const el=id=>document.getElementById(id);"
+        "el('setup').onsubmit=async event=>{"
+        "event.preventDefault();"
+        "const q=new URLSearchParams({ssid:el('s').value,pass:el('p').value,pull_url:el('manual').checked?'':(el('u').value.trim()||'auto'),pull_sec:el('iv').value});"
+        "el('save').disabled=true;"
+        "el('result').textContent='Saving settings...';"
+        "try{const r=await fetch('/config?'+q,{method:'POST'});"
+        "if(!r.ok||!(await r.json()).ok)throw Error();"
+        "el('p').value='';el('result').textContent='Saved. The display is restarting. Reconnect your computer or phone to your usual Wi-Fi.'}"
+        "catch{el('save').disabled=false;el('result').textContent='Unable to confirm the change. Check the Wi-Fi details and try again.'}"
+        "}</script></body></html>";
     httpd_resp_set_type(req, "text/html");
     return httpd_resp_sendstr(req, html);
 }

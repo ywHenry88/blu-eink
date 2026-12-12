@@ -55,10 +55,10 @@ def _wrap_text(draw: ImageDraw.ImageDraw, text: str, font, max_width: int) -> li
 
 
 def render_badge_card(
-    title: str = "Henry Chan",
-    subtitle: str = "Product & Engineering",
-    org: str = "BLU-EINK STUDIO",
-    footer: str = "Please leave a message or tap to connect",
+    title: str = "",
+    subtitle: str = "",
+    org: str = "Visco Technology",
+    footer: str = "",
     accent: str = "red",
     orientation: str = "landscape",
 ) -> Image.Image:
@@ -90,12 +90,12 @@ def render_badge_card(
     title_font = load_cjk_font(title_size, bold=True)
     while title_size > 32:
         title_font = load_cjk_font(title_size, bold=True)
-        lines = _wrap_text(draw, title or "Name / Title", title_font, max_tw)
+        lines = _wrap_text(draw, title, title_font, max_tw)
         if len(lines) <= 2:
             break
         title_size -= 6
 
-    title_lines = _wrap_text(draw, title or "Name / Title", title_font, max_tw)[:3]
+    title_lines = _wrap_text(draw, title, title_font, max_tw)[:3]
     sub_font = load_cjk_font(28 if not is_portrait else 26, bold=False)
     sub_lines = _wrap_text(draw, subtitle, sub_font, max_tw)[:3] if subtitle.strip() else []
 
@@ -183,9 +183,9 @@ def render_template_card(kind: str, params: dict) -> Image.Image:
     accent = params.get("accent", "red")
     if kind == "badge":
         return render_badge_card(
-            title=params.get("title", "Henry Chan"),
-            subtitle=params.get("subtitle", "Product & Engineering"),
-            org=params.get("org", "BLU-EINK STUDIO"),
+            title=params.get("title", ""),
+            subtitle=params.get("subtitle", ""),
+            org=params.get("org", "Visco Technology"),
             footer=params.get("footer", ""),
             accent=accent,
             orientation=orientation,

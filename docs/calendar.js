@@ -22,42 +22,47 @@ function calendarPlan({date, width:w, height:h, accent, holidays, title, target}
     if (name) events.push({day,name});
     days.push({day, lunar:lunar.getDay() === 1 ? lm : ld, full:lm+ld, name});
   }
-  const header = portrait ? 98 : 70;
+  const blue = "#1945aa", green = "#36673f", yellow = "#f0d307";
+  const header = portrait ? 114 : 76;
   box(0,0,w,h,white);
   box(0,0,w,header,bg);
   const months = "January February March April May June July August September October November December".split(" ");
-  const weekdays = "Sunday Monday Tuesday Wednesday Thursday Friday Saturday".split(" ");
-  label(20,portrait?31:22,portrait?30:25,fg,months[month-1]+" "+year,w-132,"left");
-  label(20,portrait?70:50,portrait?20:18,fg,
-        weekdays[(first+today-1)%7]+"   農曆 "+days[today-1].full,w-124,"left");
-  label(w-20,header/2,portrait?65:48,fg,today,90,"right");
-
-  const footer = title ? (portrait ? 55 : 40) : 6;
-  const eventLines = Math.ceil(events.length / 2);
-  const keyHeight = eventLines ? eventLines*(portrait?26:22)+14 : 0;
-  const top = header+(portrait?44:32);
-  const bottom = h-footer-keyHeight-5;
-  const rowH = (bottom-top)/rows, colW = (w-16)/7;
-  ["日","一","二","三","四","五","六"].forEach((wd,i) =>
-    label(8+(i+.5)*colW,(header+top)/2,portrait?19:16,i===0||i===6?red:black,wd,colW));
+  const weekday = "日一二三四五六"[(first+today-1)%7];
+  if (portrait) {
+    label(16,34,39,fg,months[month-1]+" "+year,324,"left");
+    label(16,85,27,fg,"星期"+weekday+"   農曆 "+days[today-1].full,332,"left");
+    label(410,57,94,fg,today,122);
+  } else {
+    label(16,38,34,fg,months[month-1]+" "+year,277,"left");
+    label(308,38,25,fg,"星期"+weekday+"   農曆 "+days[today-1].full,300,"left");
+    label(662,38,64,fg,today,94);
+  }
+  const footer = title ? (portrait ? 44 : 34) : 0;
+  const line = portrait ? 34 : 27;
+  const keyHeight = events.length ? Math.ceil(events.length/2)*line+12 : 0;
+  const top = header+(portrait?51:36);
+  const bottom = h-footer-keyHeight-6;
+  const rowH = (bottom-top)/rows, colW = (w-4)/7;
+  const ink = i => i===0 ? red : i===6 ? blue : black;
+  Array.from("日一二三四五六").forEach((wd,i) =>
+    label(2+(i+.5)*colW,(header+top)/2,portrait?28:22,ink(i),wd,colW));
+  box(8,top-2,w-16,2,black);
   for (const d of days) {
     const index = first+d.day-1, col = index%7;
-    const x = 8+(col+.5)*colW, y = top+(Math.floor(index/7)+.5)*rowH;
+    const x = 2+(col+.5)*colW, y = top+(Math.floor(index/7)+.5)*rowH;
     const selected = d.day===today;
-    const color = d.name||col===0||col===6 ? red : black;
-    if (selected) box(Math.round(x-colW/2)+3,Math.round(y-rowH/2)+2,
-                      Math.floor(colW)-6,Math.floor(rowH)-4,bg);
-    const size = Math.min(portrait?26:22,Math.floor(rowH*.45));
-    const small = Math.min(portrait?17:15,Math.floor(rowH*.34));
-    label(x,y-small*.6,size,selected?fg:color,d.day,colW-14);
-    label(x,y+size*.59,small,selected?fg:(d.name?red:black),d.lunar,colW-8);
-    if (d.name) box(Math.round(x+size*.63),Math.round(y-small*.6-size*.42),6,6,selected?fg:red);
+    if (selected) box(Math.round(x-colW/2)+2,Math.round(y-rowH/2)+2,
+                      Math.floor(colW)-4,Math.floor(rowH)-4,yellow);
+    const size = Math.min(portrait?44:36,Math.floor(rowH*.53));
+    const small = Math.min(portrait?25:21,Math.floor(rowH*.34));
+    label(x,y-small*.58,size,d.name?red:selected?black:ink(col),d.day,colW-6);
+    label(x,y+size*.49,small,selected?black:green,d.lunar,colW-6);
+    if (d.name) box(Math.round(x+colW/2)-9,Math.round(y-rowH/2)+5,7,7,red);
   }
-  if (events.length) box(14,bottom+4,w-28,2,red);
+  if (events.length) box(10,bottom+3,w-20,3,red);
   events.forEach(({day,name},i) => {
-    const x = 16+(i%2)*(w-16)/2;
-    const y = bottom+10+(Math.floor(i/2)+.5)*(portrait?26:22);
-    label(x,y,portrait?17:16,red,day+"  "+name,w/2-24,"left");
+    const x = 12+(i%2)*w/2, y = bottom+10+(Math.floor(i/2)+.5)*line;
+    label(x,y,portrait?23:20,red,day+"  "+name,(events.length===1?w:w/2)-22,"left");
   });
   if (title) {
     const diff = Math.round((Date.parse(target)-Date.parse(date))/86400000);
