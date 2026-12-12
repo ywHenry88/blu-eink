@@ -107,6 +107,33 @@ class StudioTest(unittest.TestCase):
         self.assertTrue(result.json["ok"])
         self.assertEqual(self.client.get("/api/gallery").json["items"][0]["title"], "Test")
 
+    def test_task_sync(self):
+        import zlib
+        data = dict(kind="todo", mode="mono", orientation="portrait",
+                    encoded=base64.b64encode(bytes(43200)).decode(),
+                    tasks=[dict(text="Review", done=True), dict(text="會議", done=False)])
+        for rows in [[], data["tasks"]*4, [{"text":"", "done":True}]]:
+            self.assertEqual(self.client.post("/api/send", json={**data, "tasks":rows}).status_code, 400)
+        result = self.client.post("/api/send", json=data)
+        self.assertEqual(result.status_code, 200, result.data[:240])
+        first = self.client.get("/frame/meta?bat_mv=3900")
+        self.assertLess(len(first.data), 512)
+        self.assertEqual(first.json["tasks"]["done"], 1)
+        self.assertEqual(first.json["sleep_sec"], 7200)
+        msg = dict(id=first.json["tasks"]["id"], changed=2, done=2)
+        for _ in range(2):
+            self.assertEqual(self.client.post("/frame/tasks", json=msg).status_code, 204)
+        current = self.client.get("/frame/meta?bat_mv=3900").json
+        self.assertEqual(current["tasks"]["done"], 3)
+        self.assertEqual(current["tasks"]["crc"], zlib.crc32(self.client.get("/frame/latest").data))
+        self.assertEqual(self.client.get("/frame/latest?v="+first.json["version"]).status_code, 409)
+        self.assertEqual(self.client.post("/frame/tasks", json={**msg, "changed":8}).status_code, 400)
+        self.client.post("/api/send", json=data)
+        self.assertEqual(self.client.post("/frame/tasks", json=msg).status_code, 204)
+        status = self.client.get("/api/pull_status").json
+        self.assertFalse(status["tasks"]["rows"][1]["done"])
+        self.assertTrue(status["previous_tasks"]["rows"][1]["done"])
+
     def test_invalid_frame_does_not_publish(self):
         for invalid in [b"short", bytes([255]) * 172800]:
             data = {"mode": "6color", "orientation": "portrait",

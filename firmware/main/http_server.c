@@ -1,3 +1,4 @@
+#include "todo.h"
 #include "calendar_sync.h"
 #include "http_server.h"
 #include "hal_epd.h"
@@ -130,6 +131,7 @@ static esp_err_t display_post_handler(httpd_req_t *req)
     int64_t t0 = esp_timer_get_time();
 
     hal_epd_lock(true);
+    todo_stop();
     calendar_stop();
     wifi_pull_invalidate_frame();
     if (strcmp(mode, "qual") == 0) {
@@ -164,6 +166,7 @@ static esp_err_t clear_post_handler(httpd_req_t *req)
 
     int64_t t0 = esp_timer_get_time();
     hal_epd_lock(true);
+    todo_stop();
     calendar_stop();
     wifi_pull_invalidate_frame();
     hal_epd_display_init();

@@ -650,6 +650,14 @@
     .pill-row:has(.card-kind-btn) { display:grid; grid-template-columns:1fr 1fr; }
     #holidayInfo { display:grid; gap:4px; }
     #holidayInfo a { color:var(--accent); }
+    #fieldsTodo { gap:10px; }
+    #todoRows { display:grid; gap:6px; }
+    .todoRow { display:grid; grid-template-columns:16px 22px minmax(0,1fr); gap:8px; align-items:center; }
+    .todoRow span,#todoStatus { color:var(--muted); font-size:.82rem; }
+    .todoRow input[type=checkbox] { width:21px; height:21px; margin:0; accent-color:var(--ok); }
+    .todoRow input:checked + input { color:var(--muted); text-decoration:line-through; }
+    .todoRow input[type=text] { width:100%; min-width:0; }
+    #taskHead { display:flex; justify-content:space-between; align-items:center; gap:6px; }
   </style>
 </head>
 <body>
@@ -902,10 +910,16 @@
               </div>
 
               <div id="fieldsTodo" class="field" hidden>
+                <label><input type="checkbox" id="interactiveTasks" checked /> Edit with SW1 · Wi-Fi</label>
                 <label for="todoTitle">List heading</label>
-                <input id="todoTitle" value="To-do list" />
-                <label for="todoBody">Tasks, one per line</label>
-                <textarea id="todoBody" rows="6" placeholder="One task per line"></textarea>
+                <input id="todoTitle" type="text" value="To-do list" maxlength="32" />
+                <div id="taskHead"><strong>Tasks</strong><small id="todoCount"></small></div>
+                <div id="todoRows"></div>
+                <small id="todoStatus" role="status"></small>
+                <div class="pill-row">
+                  <button id="taskReload" type="button" class="sm" hidden>Load current list</button>
+                  <button id="taskPrevious" type="button" class="sm" hidden>Earlier offline edits</button>
+                </div>
               </div>
               <!-- Memo fields -->
               <div id="fieldsMemo" class="field" style="gap:10px" hidden>
@@ -1197,6 +1211,7 @@
         else panels[i].setAttribute("hidden", "");
       });
       activeTab = targetTab.id.replace("tab-", "");
+      taskControls();
       updateTiming();
       $("panHint").hidden = !(activeTab === "photo" && currentFile);
       $("screenBox").classList.toggle("pannable", activeTab === "photo" && !!currentFile);
@@ -1261,7 +1276,131 @@
       $("screenBox").classList.toggle("pannable", activeTab === "photo" && !!currentFile);
     }
 
+    let taskDraft=false, taskVersion="", latestList=null, previousList=null;
+    const taskInputs = Array.from({length:6}, (_,i)=>{
+      const row=document.createElement("div");
+      row.className="todoRow";
+      const number=document.createElement("span"), check=document.createElement("input"), name=document.createElement("input");
+      number.textContent=i+1;
+      check.type="checkbox"; check.disabled=true;
+      check.setAttribute("aria-label","Complete task "+(i+1));
+      name.type="text"; name.maxLength=30; name.placeholder="Task "+(i+1);
+      name.setAttribute("aria-label","Task "+(i+1));
+      name.addEventListener("keydown",e=>{
+        if (e.key==="Enter" && !e.isComposing && i<5) taskInputs[i+1].name.focus();
+      });
+      name.addEventListener("paste",e=>{
+        const lines=e.clipboardData.getData("text").split(/\r?\n/).filter(t=>t.trim());
+        if (lines.length<2) return;
+        e.preventDefault();
+        if (lines.length>6-i || lines.some(t=>t.length>30))
+          return setToast("Use up to six tasks, each with 30 characters or fewer.","warn");
+        lines.forEach((t,j)=>{
+          const item=taskInputs[i+j];
+          item.check.checked=/^\s*\[x\]/i.test(t);
+          item.name.value=t.replace(/^\s*\[[ x]?\]\s*/i,"");
+        });
+        editTasks();
+      });
+      row.append(number,check,name);
+      $("todoRows").append(row);
+      return {number,check,name};
+    });
+    function tasks() {
+      return taskInputs.map(({check,name})=>({text:name.value.trim(),done:check.checked})).filter(r=>r.text);
+    }
+    function editTasks() {
+      taskDraft=true;
+      updateTaskState();
+      schedulePreview(45);
+    }
+    $("todoTitle").addEventListener("input",editTasks);
+    $("todoRows").addEventListener("input",editTasks);
+    function updateTaskState() {
+      let count=0, done=0;
+      for (const {check,name,number} of taskInputs) {
+        check.disabled=!name.value.trim();
+        if (check.disabled) check.checked=false;
+        number.textContent=check.disabled ? "" : ++count;
+        if (check.checked) done++;
+      }
+      $("todoCount").textContent=count ? done+" of "+count+" done" : "0 of 6 tasks";
+      $("todoStatus").textContent=!$("interactiveTasks").checked ? "Single image" : !connected ? "Connect Studio for interactive tasks" :
+        taskDraft ? "Unsent changes" : latestList ? "Wi-Fi · "+(latestList.rows.filter(r=>r.done).length)+" completed" : "Wi-Fi · Interactive list";
+      $("taskReload").hidden=!latestList || !taskDraft;
+      $("taskPrevious").hidden=!previousList;
+    }
+    function loadList(list,draft) {
+      if (!list) return;
+      $("todoTitle").value=list.title;
+      taskInputs.forEach(({name,check},i)=>{
+        name.value=list.rows[i]?.text || "";
+        check.checked=!!list.rows[i]?.done;
+      });
+      taskDraft=draft;
+      updateTaskState();
+      if(activeTab==="card" && cardKind==="todo") schedulePreview(0);
+    }
+    $("taskReload").onclick=()=>loadList(latestList,false);
+    $("taskPrevious").onclick=()=>loadList(previousList,true);
+    function drawTasks(ctx) {
+      const rows=tasks();
+      ctx.fillStyle="#fff"; ctx.fillRect(0,0,480,720);
+      ctx.fillStyle="#000"; ctx.fillRect(0,0,480,92);
+      ctx.textBaseline="middle";
+      ctx.fillStyle="#fff"; ctx.font="700 34px system-ui";
+      ctx.fillText($("todoTitle").value.trim()||"To-do list",18,46,287);
+      ctx.font="700 21px system-ui";
+      ctx.textAlign="center";
+      ctx.fillText(rows.filter(t=>t.done).length+" of "+rows.length+" done",397,46,150);
+      ctx.fillStyle="#000";
+      if(!rows.length) ctx.fillText("No tasks",240,340);
+      rows.forEach(({text,done},i)=>{
+        const y=104+i*82;
+        ctx.textAlign="center"; ctx.font="700 25px system-ui"; ctx.fillStyle="#000";
+        ctx.fillText(i+1,34,y+40);
+        ctx.fillRect(64,y+23,34,34); ctx.fillStyle="#fff";
+        if (done) {
+          ctx.beginPath(); ctx.moveTo(70,y+39); ctx.lineTo(78,y+47); ctx.lineTo(93,y+32);
+          ctx.strokeStyle="#fff"; ctx.lineWidth=5; ctx.stroke();
+        } else ctx.fillRect(68,y+27,26,26);
+        ctx.fillStyle="#000"; ctx.textAlign="left"; ctx.font="700 26px system-ui";
+        if(ctx.measureText(text).width<=341) ctx.fillText(text,115,y+40);
+        else {
+          const chars=Array.from(text);
+          ctx.font="700 23px system-ui";
+          let cut=Math.ceil(chars.length/2);
+          for(let j=1;j<chars.length;j++) {
+            if(chars[j]===" " && Math.abs(j-cut)<=3) {cut=j;break;}
+          }
+          ctx.fillText(chars.slice(0,cut).join(""),115,y+24,341);
+          ctx.fillText(chars.slice(cut).join("").trim(),115,y+55,341);
+        }
+        ctx.fillRect(18,y+80,444,2);
+      });
+      ctx.textAlign="center"; ctx.font="700 25px system-ui";
+      ctx.fillText("Tap SW1 to refresh",240,630);
+      if (rows.length) ctx.fillText("Hold 1s to edit",240,675);
+    }
+
+    function interactiveTasks() {
+      return cardKind==="todo" && $("interactiveTasks").checked;
+    }
+    function taskControls() {
+      $("cardMode").closest(".row-2").hidden=interactiveTasks();
+      $("cardSwatches").closest(".field").hidden=interactiveTasks();
+      $("btnSendBle").hidden=activeTab==="card" && interactiveTasks();
+      $("btnSaveGallery").hidden=!connected || $("btnSendBle").hidden;
+    }
+    $("interactiveTasks").onchange=()=>{
+      if (interactiveTasks()) $("cardOrientation").value="portrait";
+      taskControls();
+      updateTaskState();
+      schedulePreview(0);
+    };
     function buildCardPayload() {
+      if (interactiveTasks()) return {kind:"todo",title:$("todoTitle").value.trim()||"To-do list",
+        tasks:tasks(),orientation:"portrait",mode:"mono",try_live_push:false};
       return {
         kind: cardKind,
         orientation: $("cardOrientation").value,
@@ -1269,10 +1408,10 @@
         dither: "none",
         accent: cardAccent,
         org: $("badgeOrg").value,
-        title: cardKind === "todo" ? $("todoTitle").value : cardKind === "memo" ? $("memoTitle").value : $("badgeTitle").value,
+        title: cardKind==="todo" ? $("todoTitle").value : cardKind === "memo" ? $("memoTitle").value : $("badgeTitle").value,
         subtitle: $("badgeSub").value,
         footer: $("badgeFoot").value,
-        body: cardKind === "todo" ? $("todoBody").value : $("memoBody").value,
+        body: $("memoBody").value,
         calendar_date: hkDate(),
         event_title: $("calEventTitle").value,
         event_date: $("calEventDate").value,
@@ -1472,13 +1611,29 @@
           ctx.font = "500 20px system-ui, sans-serif";
           ctx.fillText(foot, 32, h - 32, w - 64);
         }
-      } else if (cardKind === "memo" || cardKind === "todo") {
-        const todo = cardKind === "todo";
+      } else if (interactiveTasks()) {
+        drawTasks(ctx);
+      } else if (cardKind==="todo") {
+        ctx.fillStyle=bg; ctx.fillRect(0,0,w,82);
+        ctx.fillStyle=fg; ctx.font="700 32px system-ui";
+        ctx.fillText($("todoTitle").value.trim()||"To-do list",22,52,w-44);
+        const gap=(h-96)/6;
+        tasks().forEach(({text,done},i)=>{
+          const y=88+gap*(i+.5);
+          ctx.fillStyle=done?bg:"#141414";
+          ctx.fillRect(24,y-15,30,30);ctx.fillStyle="#fff";
+          ctx.font="700 23px system-ui";
+          if(done)ctx.fillText("✓",29,y+8);
+          else ctx.fillRect(28,y-11,22,22);
+          ctx.fillStyle="#141414";ctx.font="700 27px system-ui";
+          ctx.fillText(text,72,y+9,w-94);
+        });
+      } else if (cardKind === "memo") {
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, w, 84);
         ctx.fillStyle = fg;
         ctx.font = "700 28px system-ui, sans-serif";
-        ctx.fillText($(todo ? "todoTitle" : "memoTitle").value.trim() || (todo ? "To-do list" : "Memo"), 26, 52, w - 160);
+        ctx.fillText($("memoTitle").value.trim() || "Memo", 26, 52, w - 160);
         const todayStr = hkDate();
         ctx.font = "700 18px system-ui, sans-serif";
         ctx.textAlign = "right";
@@ -1488,18 +1643,9 @@
         ctx.fillStyle = "#1f192b";
         ctx.font = "500 26px system-ui, sans-serif";
         let y = 132;
-        for (const line of $(todo ? "todoBody" : "memoBody").value.split("\n")) {
+        for (const line of $("memoBody").value.split("\n")) {
           if (y > h - 24) break;
-          if (todo) {
-            const done = /^\s*\[x\]/i.test(line);
-            ctx.fillStyle = done ? bg : "#1f192b";
-            ctx.fillRect(26,y-20,22,22);
-            ctx.fillStyle = done ? fg : "#fff";
-            if (done) ctx.fillText("✓",27,y+1,21);
-            else ctx.fillRect(29,y-17,16,16);
-            ctx.fillStyle = "#1f192b";
-            ctx.fillText(line.replace(/^\s*\[[ x]?\]\s*/i,""),62,y,w-88);
-          } else ctx.fillText(line, 28, y, w - 56);
+          ctx.fillText(line, 28, y, w - 56);
           y += 42;
         }
       } else {
@@ -1552,7 +1698,7 @@
       if (activeTab === "gallery") return;
       if (activeTab === "card") {
         orient = $("cardOrientation").value;
-        mode = $("cardMode").value;
+        mode = interactiveTasks() ? "mono" : $("cardMode").value;
         dither = "none";
         w = orient.startsWith("portrait") ? 480 : 720;
         h = orient.startsWith("portrait") ? 720 : 480;
@@ -1623,6 +1769,15 @@
       const original = work.toDataURL();
       work.getContext("2d").putImageData(outImg, 0, 0);
       applyPreviewResult({width:w, height:h, payload_bytes:bytes.length, preview_data_url:work.toDataURL(), original_data_url:original});
+      if(params.tasks) {
+        $("btnSend").disabled=!params.tasks.length;
+        $("btnSendBle").hidden=$("btnSaveGallery").hidden=true;
+        $("previewImg").alt=params.tasks.map(t=>(t.done?"Done ":"Open ")+t.text).join(", ")||"No tasks";
+      } else {
+        $("previewImg").alt="Display preview";
+        $("btnSendBle").hidden=false;
+        $("btnSaveGallery").hidden=!connected;
+      }
       updateResetVisibility();
     }
 
@@ -1820,6 +1975,8 @@
         cardKind = btn.dataset.kind;
         $("fieldsBadge").hidden = cardKind !== "badge";
         $("fieldsTodo").hidden = cardKind !== "todo";
+        taskControls();
+        updateTaskState();
         updateTiming();
         $("fieldsMemo").hidden = cardKind !== "memo";
         $("fieldsCalendar").hidden = cardKind !== "calendar";
@@ -1829,7 +1986,7 @@
     });
     for (const id of [
       "cardOrientation", "cardMode", "badgeOrg", "badgeTitle", "badgeSub", "badgeFoot",
-      "todoTitle", "todoBody", "memoTitle", "memoBody", "calEventTitle", "calEventDate", "calAutoDaily"
+      "memoTitle", "memoBody", "calEventTitle", "calEventDate", "calAutoDaily"
     ]) {
       $(id).addEventListener("input", () => schedulePreview(120));
       $(id).addEventListener("change", () => schedulePreview(40));
@@ -1897,7 +2054,10 @@
         const res = await postCurrentFrame("/api/send");
         const d = await res.json();
         if (!res.ok) throw new Error(d.error || "Send failed");
-        if (d.delivered === "pushed_live") {
+        if (d.tasks) {
+          taskDraft=false;
+          setToast("List saved. Tap SW1 to load it on the display.","ok");
+        } else if (d.delivered === "pushed_live") {
           const sec = ((d.push_info?.refresh_ms || 0) / 1000).toFixed(1);
           setToast(`Display updated in ${sec}s.`, "ok");
         } else {
@@ -2350,6 +2510,13 @@
       try {
         const res = await studioFetch("/api/pull_status");
         const d = await res.json();
+        latestList=d.tasks || null;
+        previousList=d.previous_tasks || null;
+        if (latestList && !taskDraft && taskVersion!==d.frame.version) {
+          loadList(latestList,false);
+          taskVersion=d.frame.version;
+        }
+        updateTaskState();
         const cfg = d.config || {};
         const dev = d.device || {};
         const frame = d.frame || {};
@@ -2408,11 +2575,13 @@
 
     function showServerControls(online) {
       connected = online;
+      updateTaskState();
       $("btnLocal").hidden = online;
       for (const id of ["btnShowActive","btnSend","btnSaveGallery","tab-gallery","deviceStateChip"])
         $(id).hidden = !online;
       updateTiming();
       $("calAutoDaily").closest("label").hidden = !online;
+      taskControls();
       $("directControls").hidden = $("wifiClear").hidden = !online;
       $("portField").hidden = !standalone;
       $("linkStudio").hidden = online;

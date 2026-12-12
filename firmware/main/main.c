@@ -1,4 +1,5 @@
 #include "calendar_sync.h"
+#include "todo.h"
 #include <stdio.h>
 #include <time.h>
 #include <stdbool.h>
@@ -205,6 +206,7 @@ static bool show_status(bool setup)
     status.mv = battery_read_mv();
     status.percent = battery_mv_to_pct(status.mv);
     strlcpy(status.studio, wifi_pull_last_studio(), sizeof(status.studio));
+    todo_hide();
     status_render(pixels, &status);
     hal_epd_display_init();
     hal_epd_display_raw4bpp(pixels);
@@ -268,6 +270,13 @@ void app_main(void)
     uint32_t retry_s = 0;
     status.pull = has_pull_url;
     if (!schedule_known) remember_schedule(wifi_pull_get_interval());
+    if (wake_cause==ESP_SLEEP_WAKEUP_EXT0 && todo_visible() && !setup_hold) {
+        task_action_t action=task_action(held);
+        if (action==TASK_HOLD) action=todo_edit();
+        if (action==TASK_CANCEL) enter_deep_sleep(remaining_sleep());
+        if (action==TASK_SETUP) setup_hold=true;
+        if (action==TASK_STATUS) held=SW1_STATUS_US;
+    }
     if (held >= SW1_STATUS_US) {
         show_status(false);
         while (!gpio_get_level(PIN_WAKE_BUTTON)) vTaskDelay(pdMS_TO_TICKS(50));
@@ -288,6 +297,11 @@ void app_main(void)
             enter_deep_sleep(remaining_sleep());
         }
 
+        if (todo_active()) {
+            if (!todo_visible()) todo_restore();
+            remember_schedule(status.interval);
+            enter_deep_sleep(remaining_sleep());
+        }
         if (calendar_active()) {
             fallback_calendar();
             enter_deep_sleep(remaining_sleep());
@@ -303,6 +317,11 @@ void app_main(void)
         ESP_LOGW(TAG, "Pull failed (%s); enabling HTTP and BLE setup", esp_err_to_name(err));
     }
 
+    if (!setup_hold && todo_active()) {
+        if (!todo_visible()) todo_restore();
+        remember_schedule(status.interval);
+        enter_deep_sleep(remaining_sleep());
+    }
     if (!setup_hold && has_pull_url && calendar_active()) {
         fallback_calendar();
         enter_deep_sleep(remaining_sleep());

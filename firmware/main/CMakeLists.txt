@@ -4,6 +4,8 @@ idf_component_register(
         "status_screen.c"
         "calendar_screen.c"
         "calendar_sync.c"
+        "todo.c"
+        "todo_screen.c"
         "hal_epd_370.c"
         "battery.c"
         "wifi_manager.c"
@@ -21,6 +23,7 @@ idf_component_register(
         esp_hw_support
         lwip
         esp_netif
+        esp_partition
         esp_timer
         esp_wifi
         json

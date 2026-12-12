@@ -11,6 +11,9 @@ Run: python web_app.py
 from __future__ import annotations
 
 import base64
+import threading
+import zlib
+from functools import wraps
 import datetime as dt
 import hashlib
 import io
@@ -24,7 +27,8 @@ from pathlib import Path
 import numpy as np
 import requests
 from flask import Flask, Response, jsonify, request, send_file
-from PIL import Image
+from PIL import Image, ImageDraw
+from dither import load_cjk_font
 from werkzeug.exceptions import HTTPException
 
 from dither import EPD_HEIGHT, EPD_WIDTH, convert_image_full, get_palette
@@ -347,7 +351,99 @@ def pages_access(response):
 # ESP32-S3 Wi-Fi Pull Endpoints
 # ---------------------------------------------------------------------------
 
+_task_lock = threading.RLock()
+
+
+def _serialized(func):
+    @wraps(func)
+    def locked(*args, **kwargs):
+        with _task_lock:
+            return func(*args, **kwargs)
+    return locked
+
+
+def _task_path(token):
+    return FRAME_META.parent / ("tasks-" + token + ".json")
+
+
+def _store_tasks(record):
+    path = _task_path(record["id"])
+    tmp = path.with_suffix(".tmp")
+    _write_json(tmp, record)
+    tmp.replace(path)
+
+
+def _task_record(raw):
+    rows = raw["tasks"]
+    if (raw.get("kind") != "todo" or raw.get("orientation") != "portrait"
+            or raw.get("mode") != "mono" or not isinstance(rows, list) or not 1 <= len(rows) <= 6):
+        raise ValueError("Use one to six tasks in portrait black and white.")
+    for row in rows:
+        if (not isinstance(row, dict) or not isinstance(row.get("text"), str)
+                or not row["text"].strip() or len(row["text"]) > 48 or type(row.get("done")) is not bool):
+            raise ValueError("Check the task names and checkboxes.")
+    return {"id": uuid.uuid4().hex, "title": str(raw.get("title") or "To-do list")[:40],
+            "rows": [{"text": row["text"], "done": row["done"], "id": uuid.uuid4().hex}
+                     for row in rows]}
+
+
+def _publish_tasks(record, image, sleep_sec):
+    # Keep the browser-rendered labels intact, including fonts unavailable on this PC.
+    rows = record["rows"]
+    draw = ImageDraw.Draw(image)
+    done = sum(int(row["done"]) << i for i, row in enumerate(rows))
+    for i, row in enumerate(rows):
+        y = 104 + 82*i
+        draw.rectangle((64, y+23, 97, y+56), fill="black")
+        if row["done"]:
+            draw.line([(70,y+39),(78,y+47),(93,y+32)], fill="white", width=5)
+        else:
+            draw.rectangle((68, y+27, 93, y+52), fill="white")
+    draw.rectangle((314, 0, 479, 91), fill="black")
+    draw.text((397,46), f"{sum(r['done'] for r in rows)} of {len(rows)} done",
+              font=load_cjk_font(21, bold=True), anchor="mm", fill="white")
+    bits = np.rot90(np.asarray(image.convert("L")) < 128, 3)
+    payload = np.packbits(bits, axis=1).tobytes()
+    meta = _save_active_frame(payload, image, "mono", "portrait", sleep_sec, record["title"])
+    meta["version"] = hashlib.sha256(payload + record["id"].encode()).hexdigest()[:16]
+    meta["tasks"] = dict(id=record["id"], count=len(rows), done=done, crc=zlib.crc32(payload))
+    _write_json(FRAME_META, meta)
+    return meta
+
+
+@app.post("/frame/tasks")
+@_serialized
+def task_changes():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return "", 400
+    token = data.get("id")
+    if not isinstance(token, str) or len(token) != 32 or any(c not in "0123456789abcdef" for c in token):
+        return "", 400
+    record = _read_json(_task_path(token))
+    if not record:
+        return "", 404
+    changed, done = data.get("changed"), data.get("done")
+    limit = 1 << len(record["rows"])
+    if not (type(changed) is int and type(done) is int and 0 < changed < limit and 0 <= done < limit):
+        return "", 400
+    for i, row in enumerate(record["rows"]):
+        if changed & (1 << i):
+            row["done"] = bool(done & (1 << i))
+    _store_tasks(record)
+    current = _read_json(FRAME_META, {})
+    if current.get("tasks", {}).get("id") == token:
+        with Image.open(FRAME_PREVIEW) as source:
+            image = source.convert("RGB")
+        _publish_tasks(record, image, current["sleep_sec"])
+    else:
+        # Keep late updates accessible without changing the active screen.
+        _write_json(FRAME_META.parent / "previous-tasks.json", record)
+    return "", 204
+
+
 @app.get("/frame/meta")
+@_serialized
 def frame_meta():
     bat_mv = request.args.get("bat_mv", type=int)
     bat_pct = request.args.get("bat_pct", type=int)
@@ -379,6 +475,8 @@ def frame_meta():
     # Keep device metadata within the ESP32's 511-byte receive buffer, even for CJK labels.
     if is_esp32:
         reply = {k: meta[k] for k in ("version", "mode", "size", "sleep_sec")}
+        if "tasks" in meta and cfg["pull_source"] == "single":
+            reply["tasks"] = meta["tasks"]
         if (cfg["pull_source"] == "live_calendar" and cfg["intervals"]["calendar"] == "midnight"
                 and meta["mode"] == "6color"):
             params = cfg["calendar_params"]
@@ -400,10 +498,13 @@ def frame_meta():
 
 
 @app.get("/frame/latest")
+@_serialized
 def frame_latest():
     if not FRAME_BIN.is_file():
         return jsonify({"error": "No frame published yet"}), 404
     meta = _read_json(FRAME_META, {})
+    if request.args.get("v", meta.get("version")) != meta.get("version"):
+        return "", 409
     data = FRAME_BIN.read_bytes()
 
     # Mark this version as actively downloaded & displayed on the E-Ink!
@@ -429,6 +530,7 @@ def frame_latest():
 # ---------------------------------------------------------------------------
 
 @app.get("/api/pull_status")
+@_serialized
 def api_pull_status():
     cfg = _get_studio_cfg()
     meta = _read_json(FRAME_META, {})
@@ -438,6 +540,8 @@ def api_pull_status():
     return jsonify(
         {
             "config": cfg,
+            "tasks": _read_json(_task_path(meta["tasks"]["id"])) if "tasks" in meta else None,
+            "previous_tasks": _read_json(FRAME_META.parent / "previous-tasks.json") or None,
             "frame": meta,
             "has_active_preview": FRAME_PREVIEW.is_file(),
             "device": dev,
@@ -455,6 +559,7 @@ def api_active_preview():
 
 
 @app.post("/api/schedule")
+@_serialized
 def api_schedule():
     data = request.get_json(silent=True) or {}
     cfg = _get_studio_cfg()
@@ -606,6 +711,7 @@ def api_build_raw():
 
 
 @app.post("/api/send")
+@_serialized
 def api_send():
     """
     Unified Smart Send:
@@ -626,6 +732,15 @@ def api_send():
         except (ValueError, TypeError):
             return jsonify(error="Invalid interval"), 400
     mode = raw.get("mode", "qual" if not request.is_json else "6color")
+    if "tasks" in raw:
+        try:
+            record = _task_record(raw)
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+        _store_tasks(record)
+        _activate(cfg, kind, raw)
+        meta = _publish_tasks(record, res["preview"], cfg["sleep_sec"])
+        return jsonify(ok=True, delivered="queued_for_pull", **meta)
     _activate(cfg, kind, raw)
 
     meta = _save_active_frame(
@@ -659,6 +774,7 @@ def api_send():
 
 
 @app.post("/api/queue_clear")
+@_serialized
 def api_queue_clear():
     """Queue a pure white frame for Wi-Fi Pull (and push live if awake)."""
     data = request.get_json(silent=True) or {}
@@ -745,6 +861,7 @@ def api_gallery_save():
 
 
 @app.post("/api/gallery/<item_id>/activate")
+@_serialized
 def api_gallery_activate(item_id: str):
     safe_id = "".join(c for c in item_id if c.isalnum() or c == "-")
     items = _read_json(GALLERY_INDEX, [])

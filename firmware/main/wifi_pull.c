@@ -1,4 +1,5 @@
 #include "calendar_sync.h"
+#include "todo.h"
 #include "wifi_pull.h"
 #include "discovery.h"
 #include "battery.h"
@@ -154,6 +155,7 @@ static esp_err_t pull_from(const char *base_url, bool force_refresh, uint32_t *o
              "%s/frame/meta?bat_mv=%d&bat_pct=%d&rssi=%d",
              base_url, bat_mv, bat_pct, rssi);
 
+    if (todo_upload(base_url)!=ESP_OK) return ESP_FAIL;
     uint8_t meta_buf[512] = { 0 };
     size_t meta_len = 0;
     ESP_LOGI(TAG, "Checking %s", meta_url);
@@ -200,6 +202,32 @@ static esp_err_t pull_from(const char *base_url, bool force_refresh, uint32_t *o
     if (cJSON_IsString(j_mode) && j_mode->valuestring[0]) {
         strlcpy(mode, j_mode->valuestring, sizeof(mode));
     }
+    const cJSON *tasks=cJSON_GetObjectItem(root,"tasks");
+    if (tasks) {
+        if (strcmp(mode,"mono") || strlen(version)!=16) {
+            cJSON_Delete(root);
+            return ESP_FAIL;
+        }
+        if (!force_refresh && todo_visible() && !strcmp(version,s_last_version)) {
+            cJSON_Delete(root);
+            return ESP_OK;
+        }
+        uint8_t *image=heap_caps_malloc(SIZE_MONO,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+        if (!image) { cJSON_Delete(root); return ESP_ERR_NO_MEM; }
+        char url[256];
+        snprintf(url,sizeof(url),"%s/frame/latest?v=%s",base_url,version);
+        size_t got=0;
+        err=http_get_to_buf(url,image,SIZE_MONO,&got);
+        if (err==ESP_OK && got==SIZE_MONO && todo_install(tasks,image)) {
+            calendar_stop();
+            hal_epd_display_mono(image);
+            strlcpy(s_last_version,version,sizeof(s_last_version));
+            ESP_LOGI(TAG,"Interactive list ready");
+        } else err=ESP_FAIL;
+        cJSON_Delete(root);
+        heap_caps_free(image);
+        return err;
+    }
     cJSON *calendar = cJSON_DetachItemFromObject(root,"calendar");
     cJSON_Delete(root);
 
@@ -244,6 +272,7 @@ static esp_err_t pull_from(const char *base_url, bool force_refresh, uint32_t *o
         return ESP_FAIL;
     }
 
+    todo_stop();
     calendar_accept(calendar);
     cJSON_Delete(calendar);
     int64_t t0 = esp_timer_get_time();

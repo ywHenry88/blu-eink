@@ -1,9 +1,18 @@
 #include <assert.h>
 #include "../main/sw1.h"
+#include "../main/todo_screen.h"
 
 int main(void)
 {
     sw1_state_t button = {0};
+    assert(task_action(799999)==TASK_TAP);
+    assert(task_action(800000)==TASK_HOLD);
+    assert(task_action(1599999)==TASK_HOLD);
+    assert(task_action(1600000)==TASK_CANCEL);
+    assert(task_action(SW1_SETUP_US)==TASK_SETUP);
+    assert(task_action(SW1_STATUS_US)==TASK_STATUS);
+    assert(first_open(6,3)==2);
+    assert(first_open(6,63)==0);
     // Five-second hold, display refresh, release, then a separate tap.
     assert(sw1_poll(&button, true, 1000000) == SW1_NONE);
     assert(sw1_poll(&button, true, 5999999) == SW1_NONE);
