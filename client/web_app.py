@@ -21,17 +21,19 @@ import time
 import uuid
 from pathlib import Path
 
+import numpy as np
 import requests
-from flask import Flask, Response, jsonify, render_template, request, send_file
+from flask import Flask, Response, jsonify, request, send_file
 from PIL import Image
 from werkzeug.exceptions import HTTPException
 
-from dither import EPD_HEIGHT, EPD_WIDTH, convert_image_full
+from dither import EPD_HEIGHT, EPD_WIDTH, convert_image_full, get_palette
+from discovery import start_discovery
 from templates_gen import render_template_card
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 30 * 1024 * 1024  # 30 MB max upload
-app.config["TEMPLATES_AUTO_RELOAD"] = True
+WEB = Path(__file__).resolve().parents[1] / "docs"
 
 
 @app.errorhandler(413)
@@ -256,13 +258,30 @@ def _try_direct_push(host: str, payload: bytes, mode: str) -> tuple[bool, dict]:
 
 @app.get("/")
 def index():
-    port = int(os.environ.get("PORT", "5050"))
-    ips = _local_lan_ips()
-    return render_template(
-        "index.html",
-        pull_server_url=f"http://{ips[0]}:{port}",
-        all_pull_urls=[f"http://{ip}:{port}" for ip in ips],
-    )
+    return send_file(WEB / "index.html", max_age=0)
+
+
+@app.get("/manifest.json")
+def manifest():
+    return send_file(WEB / "manifest.json")
+
+
+@app.get("/api/studio")
+def studio():
+    return jsonify(protocol=1, discovery=app.config.get("DISCOVERY", False))
+
+
+@app.after_request
+def pages_access(response):
+    # Only the published editor can use the optional loopback bridge.
+    if (request.path.startswith("/api/") and request.remote_addr == "127.0.0.1"
+            and request.headers.get("Origin") == "https://ywhenry88.github.io"):
+        response.headers["Access-Control-Allow-Origin"] = "https://ywhenry88.github.io"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        response.headers["Access-Control-Allow-Private-Network"] = "true"
+        response.vary.add("Origin")
+    return response
 
 
 # ---------------------------------------------------------------------------
@@ -427,10 +446,38 @@ def api_template_preview():
     )
 
 
+def _decode_editor_frame(data: dict):
+    """Reconstruct the gallery preview from the exact bytes sent over BLE or Wi-Fi."""
+    mode = data["mode"]
+    orientation = data["orientation"]
+    rotation = {"landscape": 2, "portrait": 1, "landscape_180": 0, "portrait_180": 3}[orientation]
+    payload = base64.b64decode(data["encoded"], validate=True)
+    expected = EPD_WIDTH * EPD_HEIGHT // {"qual": 1, "fast": 1, "6color": 2, "mono": 8}[mode]
+    if len(payload) != expected:
+        raise ValueError("Incorrect frame length")
+    codes, rgb = get_palette(mode)
+    pixels = np.frombuffer(payload, dtype=np.uint8)
+    if mode == "mono":
+        pixels = np.unpackbits(pixels)
+    elif mode == "6color":
+        pixels = np.column_stack((pixels >> 4, pixels & 15)).ravel()
+    if not np.isin(pixels, codes).all():
+        raise ValueError("Invalid panel color")
+    lookup = np.zeros((256, 3), dtype=np.uint8)
+    lookup[codes] = rgb
+    preview = Image.fromarray(np.rot90(lookup[pixels.reshape(EPD_HEIGHT, EPD_WIDTH)], rotation))
+    params = {k: v for k, v in data.items() if k != "encoded"}
+    return (dict(payload=payload, preview=preview, orientation=orientation,
+                 width=preview.width, height=preview.height),
+            str(params.get("label") or "Studio")[:64], params)
+
+
 def _build_frame_from_request() -> tuple[dict, str, dict]:
-    """Build转换 result from either multipart photo upload or JSON template request."""
+    """Accept browser frames and legacy photo or template requests."""
     if request.is_json:
         data = request.get_json(silent=True) or {}
+        if "encoded" in data:
+            return _decode_editor_frame(data)
         kind = data.get("kind", "badge")
         mode = data.get("mode", "6color")
         dither = data.get("dither", "none")
@@ -756,4 +803,10 @@ if __name__ == "__main__":
     print(f"  Local browser : http://127.0.0.1:{port}")
     for ip in ips:
         print(f"  ESP32 Pull URL: http://{ip}:{port}")
+    def published():
+        if not FRAME_BIN.is_file():
+            return 0
+        return int(_read_json(FRAME_META).get("updated_at", 0))
+
+    app.config["DISCOVERY"] = start_discovery(port, published)
     app.run(host="0.0.0.0", port=port, debug=False)

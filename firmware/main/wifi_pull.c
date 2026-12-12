@@ -1,4 +1,5 @@
 #include "wifi_pull.h"
+#include "discovery.h"
 #include "battery.h"
 #include "hal_epd.h"
 #include "wifi_manager.h"
@@ -127,21 +128,10 @@ static esp_err_t http_get_to_buf(const char *url, uint8_t *buf, size_t max_len, 
     return ESP_OK;
 }
 
-esp_err_t wifi_pull_run_once(bool force_refresh, uint32_t *out_sleep_sec)
+static esp_err_t pull_from(const char *base_url, bool force_refresh, uint32_t *out_sleep_sec)
 {
     uint32_t sleep_sec = wifi_pull_get_interval();
     if (out_sleep_sec) *out_sleep_sec = sleep_sec;
-
-    char base_url[192] = { 0 };
-    if (!wifi_pull_get_url(base_url, sizeof(base_url))) {
-        return ESP_ERR_INVALID_STATE;
-    }
-
-    /* Strip trailing slash */
-    size_t blen = strlen(base_url);
-    while (blen > 0 && base_url[blen - 1] == '/') {
-        base_url[--blen] = '\0';
-    }
 
     int bat_mv  = battery_read_mv();
     int bat_pct = battery_mv_to_pct(bat_mv);
@@ -243,4 +233,26 @@ esp_err_t wifi_pull_run_once(bool force_refresh, uint32_t *out_sleep_sec)
     int64_t ms = (esp_timer_get_time() - t0) / 1000;
     ESP_LOGI(TAG, "Pull refresh complete (version=%s, mode=%s, %lld ms)", version, mode, (long long)ms);
     return ESP_OK;
+}
+
+esp_err_t wifi_pull_run_once(bool force_refresh, uint32_t *out_sleep_sec)
+{
+    char saved[192], discovered[48];
+    if (!wifi_pull_get_url(saved, sizeof(saved))) return ESP_ERR_INVALID_STATE;
+    size_t len = strlen(saved);
+    while (len && saved[len - 1] == '/') saved[--len] = '\0';
+    bool automatic = strcmp(saved, "auto") == 0;
+    // Upgrade existing Studio installations on the original default port.
+    bool legacy = len > 5 && !strncmp(saved, "http://", 7) && !strcmp(saved + len - 5, ":5050");
+    if (automatic || legacy) {
+        if (studio_discover(discovered, sizeof(discovered))) {
+            ESP_LOGI(TAG, "Found Studio at %s", discovered);
+            esp_err_t err = pull_from(discovered, force_refresh, out_sleep_sec);
+            if (err == ESP_OK || automatic || !strcmp(saved, discovered)) return err;
+        } else if (automatic) {
+            ESP_LOGW(TAG, "No Studio discovery reply");
+            return ESP_ERR_NOT_FOUND;
+        }
+    }
+    return pull_from(saved, force_refresh, out_sleep_sec);
 }

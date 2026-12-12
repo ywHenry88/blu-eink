@@ -185,20 +185,25 @@ void app_main(void)
 
     char pull_url[192] = { 0 };
     bool has_pull_url = wifi_pull_get_url(pull_url, sizeof(pull_url));
+    uint32_t retry_s = 0;
 
     /* Wi-Fi Pull mode: fetch latest frame, refresh EPD if changed, then timer deep sleep */
     if (!setup_hold && has_pull_url && wifi_manager_is_connected()) {
         uint32_t next_sleep_s = wifi_pull_get_interval();
         bool force = (wake_cause == ESP_SLEEP_WAKEUP_EXT0);
         esp_err_t err = wifi_pull_run_once(force, &next_sleep_s);
-        if (err != ESP_OK) {
-            /* Retry sooner (5 min) on transient network/server error, capped by normal interval */
-            uint32_t retry_s = next_sleep_s < 300 ? next_sleep_s : 300;
-            ESP_LOGW(TAG, "Pull failed (%s); sleeping %lu s before retry",
-                     esp_err_to_name(err), (unsigned long)retry_s);
-            next_sleep_s = retry_s;
+        if (err == ESP_OK) {
+            enter_deep_sleep(next_sleep_s);
         }
-        enter_deep_sleep(next_sleep_s);
+
+        /* Keep timer retries low-power. Allow URL repair on reset or button wake. */
+        retry_s = next_sleep_s < 300 ? next_sleep_s : 300;
+        if (wake_cause == ESP_SLEEP_WAKEUP_TIMER) {
+            ESP_LOGW(TAG, "Pull failed (%s); retry in %lu s",
+                     esp_err_to_name(err), (unsigned long)retry_s);
+            enter_deep_sleep(retry_s);
+        }
+        ESP_LOGW(TAG, "Pull failed (%s); enabling HTTP and BLE setup", esp_err_to_name(err));
     }
 
     /* Setup / Push mode: start both HTTP server and BLE ('Blu-Eink-3.7') */
@@ -232,7 +237,7 @@ void app_main(void)
         if (s_sleep_timeout_s > 0 && !wifi_manager_is_ap_mode()) {
             int64_t idle_s = (esp_timer_get_time() - s_last_activity_us) / 1000000;
             if (idle_s >= (int64_t)s_sleep_timeout_s) {
-                enter_deep_sleep(has_pull_url ? wifi_pull_get_interval() : 0);
+                enter_deep_sleep(retry_s ? retry_s : (has_pull_url ? wifi_pull_get_interval() : 0));
             }
         }
 

@@ -6,6 +6,7 @@ idf_component_register(
         "wifi_manager.c"
         "http_server.c"
         "wifi_pull.c"
+        "discovery.c"
         "ble_service.c"
     INCLUDE_DIRS "."
     REQUIRES
@@ -14,6 +15,8 @@ idf_component_register(
         esp_adc
         esp_http_client
         esp_http_server
+        esp_hw_support
+        lwip
         esp_netif
         esp_timer
         esp_wifi

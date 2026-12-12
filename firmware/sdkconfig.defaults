@@ -30,6 +30,9 @@ CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 # FreeRTOS tick rate 1000 Hz for accurate 1ms delays in EPD driver
 CONFIG_FREERTOS_HZ=1000
 
+# Main runs the HTTP pull, including its connection error and logging paths.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+
 # Battery ADC divider: R15=100k / R17=200k => V_BAT = 1.50 * V_ADC
 CONFIG_EINK_BAT_DIVIDER_X100=150
 

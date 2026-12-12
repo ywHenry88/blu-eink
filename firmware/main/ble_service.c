@@ -140,7 +140,7 @@ static void build_status_json(char *out, size_t len)
 static void handle_ctrl_command(const char *cmd)
 {
     touch_activity();
-    ESP_LOGI(TAG, "BLE CMD: %s", cmd);
+    ESP_LOGI(TAG, "BLE CMD: %s", strncmp(cmd, "CONFIG:", 7) == 0 ? "CONFIG" : cmd);
 
     if (strncmp(cmd, "START:", 6) == 0) {
         if (s_refresh_busy) {

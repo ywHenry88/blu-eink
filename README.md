@@ -88,13 +88,25 @@ pip install -r requirements.txt
 python web_app.py
 ```
 
-1. Open **http://127.0.0.1:5050** in your browser.
-2. Drop an image, adjust dithering/sliders, and click **Publish for Wi-Fi Pull**.
+1. Open **http://127.0.0.1:5050** in your browser. Studio serves the same `docs/index.html` as GitHub Pages.
+2. Drop an image, adjust the preview and click **Send to E-Ink**.
 3. Connect to the E-Ink's **`Blu-Eink-Setup`** Wi-Fi AP (or hold `GPIO0` for 2 s during boot/reset to re-enter Setup mode), open **http://192.168.4.1**, and enter:
    - Your 2.4 GHz Wi-Fi SSID & Password
-   - **Pull Server URL**: `http://<your-PC-LAN-IP>:5050`
+   - **Pull Server URL**: `auto` with discovery firmware, or `http://<your-PC-LAN-IP>:5050` on older devices
    - **Pull Sleep Interval**: `3600` (1 hour)
 4. Click **Save & Reboot**. Press `GPIO0` anytime to trigger an immediate pull without waiting for the timer.
+
+### Moving between PCs
+
+Run the updated client on each PC that publishes frames. Keep the repository together, including `docs` and `firmware/main`. Each PC has its own gallery and playlist. Set the optional `PORT` environment variable before startup to change the default TCP port 5050.
+
+After flashing the discovery firmware once, the display broadcasts on UDP 50505 on each wake. The server replies with its HTTP port and the timestamp of its last published frame. The device prefers the newest frame, breaking ties by lowest IP. Keep clocks synchronized and run one discovery server per PC. Existing HTTP addresses ending in port 5050 enable discovery with the saved URL as fallback. The value `auto` requires discovery. Other URLs stay fixed.
+
+Use a trusted private network. Allow inbound UDP 50505 and the Studio TCP port on the PC's private network profile. The PC and display must share a broadcast domain without client isolation. Discovery and HTTP do not authenticate publishers. Changing Wi-Fi networks may also require new Wi-Fi credentials.
+
+GitHub Pages can edit and send over Bluetooth independently. For the gallery, scheduling and Wi-Fi queue, choose **Connect Studio** in a browser on the PC running Studio, enter its HTTP port and allow local network access. On a phone, open the PC's LAN URL for these server features. Web Bluetooth requires HTTPS or localhost.
+
+Run `python -m unittest discover -s client` from the repository root to check discovery and frame handling.
 
 ### CLI Usage
 

@@ -29,7 +29,7 @@ EPD_HEIGHT = 480
 
 Mode = Literal["qual", "fast", "6color", "mono"]
 FitMode = Literal["cover", "contain", "stretch"]
-DitherMode = Literal["floyd", "halftone", "bayer", "none"]
+DitherMode = Literal["floyd", "halftone", "bayer", "none", "text"]
 Orientation = Literal["auto", "landscape", "portrait", "landscape_180", "portrait_180"]
 
 # Native 6-color JD7601 hardware codes and realistic measured display RGB values
@@ -151,10 +151,10 @@ def _load_spectra_palettes() -> dict[str, tuple[list[int], list[tuple[int, int, 
         active = _parse_c_byte_array(header_text, active_name)
         rgb_flat = _parse_c_byte_array(header_text, rgb_name)
 
-        # Index 0x00 is pure white (0xFF, 0xFF, 0xFF) per hal_epd_370.c
-        codes: list[int] = [0x00]
-        colors: list[tuple[int, int, int]] = [(255, 255, 255)]
-        seen_rgb = {(255, 255, 255)}
+        # The RGB table also contains white placeholders for inactive codes.
+        codes: list[int] = []
+        colors: list[tuple[int, int, int]] = []
+        seen_rgb = set()
 
         for idx in active:
             rgb = (rgb_flat[idx * 3], rgb_flat[idx * 3 + 1], rgb_flat[idx * 3 + 2])
@@ -214,6 +214,11 @@ def resolve_orientation(img: Image.Image, orientation: str = "auto", rotate: str
     return "portrait" if img.height > img.width else "landscape"
 
 
+def _caption_height(text: str) -> int:
+    bbox = load_cjk_font(size=22, bold=True).getbbox(text.strip())
+    return max(44, bbox[3] - bbox[1] + 20)
+
+
 def _apply_caption_overlay(
     canvas: Image.Image,
     caption: str,
@@ -241,10 +246,10 @@ def _apply_caption_overlay(
     bbox = draw.textbbox((0, 0), text, font=font)
     tw = bbox[2] - bbox[0]
     th = bbox[3] - bbox[1]
-    bar_h = max(44, th + 20)
+    bar_h = _caption_height(text)
     y0 = 0 if caption_pos == "top" else h - bar_h
 
-    draw.rectangle([0, y0, w, y0 + bar_h], fill=bg_rgb)
+    draw.rectangle([0, y0, w - 1, y0 + bar_h - 1], fill=bg_rgb)
     tx = max(14, (w - tw) // 2)
     ty = y0 + (bar_h - th) // 2 - bbox[1]
     draw.text((tx, ty), text, fill=fg_rgb, font=font)
@@ -293,6 +298,9 @@ def prepare_upright_canvas(
     pan_x = max(-1.0, min(1.0, float(pan_x)))
     pan_y = max(-1.0, min(1.0, float(pan_y)))
 
+    full_h = target_h
+    reserved = _caption_height(caption) if fit == "contain" and caption.strip() else 0
+    target_h -= reserved
     if fit == "stretch":
         scaled_w = max(1, int(round(target_w * zoom)))
         scaled_h = max(1, int(round(target_h * zoom)))
@@ -306,7 +314,7 @@ def prepare_upright_canvas(
         scaled_h = max(1, int(round(img.height * scale)))
 
     resized = img.resize((scaled_w, scaled_h), resample=Image.Resampling.LANCZOS)
-    canvas = Image.new("RGB", (target_w, target_h), bg_rgb)
+    canvas = Image.new("RGB", (target_w, full_h), bg_rgb)
 
     # Panning shifts within excess margin (when image > canvas) or moves inside canvas (when image < canvas)
     dx_range = (scaled_w - target_w) / 2.0
@@ -314,6 +322,8 @@ def prepare_upright_canvas(
     center_x = (target_w - scaled_w) / 2.0 - pan_x * dx_range
     center_y = (target_h - scaled_h) / 2.0 - pan_y * dy_range
 
+    if caption_pos == "top":
+        center_y += reserved
     canvas.paste(resized, (int(round(center_x)), int(round(center_y))))
 
     # Tone & sharpness enhancements
@@ -342,6 +352,13 @@ def quantize_upright(
     pal_img = _build_pil_palette_image(colors)
     w, h = upright.size
 
+    if dither == "text":
+        # Include the darkest channel so thin blue and orange strokes survive resizing.
+        rgb = np.asarray(upright, dtype=np.uint16)
+        ink = (rgb.sum(axis=2) + 3 * rgb.min(axis=2)) < 6 * 165
+        levels = np.sum(colors, axis=1)
+        pal_idx = np.where(ink, levels.argmin(), levels.argmax()).astype(np.uint8)
+        return pal_idx, Image.fromarray(np.asarray(colors, dtype=np.uint8)[pal_idx])
     if dither in ("bayer", "halftone"):
         mat = _BAYER_4X4 if dither == "bayer" else _HALFTONE_8X8
         mh, mw = mat.shape
