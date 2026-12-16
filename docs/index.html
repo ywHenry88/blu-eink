@@ -1734,7 +1734,7 @@
         const orgText = $("badgeOrg").value.trim().toUpperCase();
         if (orgText) {
           const textX = markX + Math.round(81 * markScale) + (isP ? 18 : 16);
-          const maxOrgW = w - textX - 18;
+          const maxOrgW = w - textX - 16;
           const words = orgText.split(/\s+/);
           let lines = [orgText];
           if (words.length >= 2) {
@@ -1742,25 +1742,40 @@
             lines = [words.slice(0, mid).join(" "), words.slice(mid).join(" ")];
           }
           const headerFont = (sz) => `400 ${sz}px "Michroma", "Orbitron", "Eurostile", system-ui, sans-serif`;
+          const baseTracking = isP ? 2.6 : 1.9;
+          const measureTracked = (txt, tr) => {
+            let total = 0;
+            for (let i = 0; i < txt.length; i++) {
+              total += ctx.measureText(txt[i]).width + (i > 0 ? tr : 0);
+            }
+            return total;
+          };
           let orgSize = isP ? (lines.length === 2 ? 25 : 28) : (lines.length === 2 ? 19 : 22);
+          let tracking = baseTracking;
           while (orgSize > 12) {
             ctx.font = headerFont(orgSize);
-            if (lines.every((ln) => ctx.measureText(ln).width <= maxOrgW)) break;
+            tracking = baseTracking * (orgSize / (isP ? 25 : 19));
+            if (lines.every((ln) => measureTracked(ln, tracking) <= maxOrgW)) break;
             orgSize -= 1;
           }
           ctx.font = headerFont(orgSize);
           ctx.fillStyle = fg;
           ctx.strokeStyle = fg;
-          ctx.lineWidth = isP ? 1.15 : 0.9;
+          ctx.lineWidth = isP ? 0.85 : 0.7;
           ctx.lineJoin = "round";
           ctx.textAlign = "left";
           const drawOrgLine = (txt, lx, ly) => {
-            ctx.strokeText(txt, lx, ly, maxOrgW);
-            ctx.fillText(txt, lx, ly, maxOrgW);
+            let cx = lx;
+            for (let i = 0; i < txt.length; i++) {
+              const ch = txt[i];
+              ctx.strokeText(ch, cx, ly);
+              ctx.fillText(ch, cx, ly);
+              cx += ctx.measureText(ch).width + tracking;
+            }
           };
           if (lines.length === 2) {
-            const lh = Math.round(orgSize * 1.42);
-            const blockTop = markY + Math.round((74 * markScale - (orgSize + lh)) / 2) + Math.round(orgSize * 0.85);
+            const lh = Math.round(orgSize * 1.30);
+            const blockTop = markY + Math.round((74 * markScale - (orgSize + lh)) / 2) + Math.round(orgSize * 0.88);
             drawOrgLine(lines[0], textX, blockTop);
             drawOrgLine(lines[1], textX, blockTop + lh);
           } else {
