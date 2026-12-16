@@ -892,20 +892,39 @@
               <!-- Badge fields -->
               <div id="fieldsBadge" class="field" style="gap:10px">
                 <div class="field">
+                  <label>User photo</label>
+                  <input id="badgePhotoInput" type="file" accept="image/*" hidden />
+                  <div class="pill-row" style="align-items:center">
+                    <button type="button" class="sm" id="btnBadgePhoto">Choose photo</button>
+                    <button type="button" class="sm" id="btnBadgePhotoClear" hidden>Remove</button>
+                    <small id="badgePhotoName" style="color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">No photo</small>
+                  </div>
+                </div>
+                <div class="field">
                   <label for="badgeOrg">Company</label>
                   <input id="badgeOrg" type="text" value="Visco Technology" />
                 </div>
                 <div class="field">
                   <label for="badgeTitle">Name or title</label>
-                  <input id="badgeTitle" type="text" value="" />
+                  <input id="badgeTitle" type="text" value="Henry Chan" placeholder="Henry Chan" />
                 </div>
                 <div class="field">
                   <label for="badgeSub">Role or subtitle</label>
-                  <input id="badgeSub" type="text" value="" />
+                  <input id="badgeSub" type="text" value="SYSTEM ANALYST" placeholder="SYSTEM ANALYST" />
                 </div>
                 <div class="field">
-                  <label for="badgeFoot">Note at the bottom</label>
-                  <input id="badgeFoot" type="text" value="" />
+                  <label for="badgeDept">Division or department</label>
+                  <input id="badgeDept" type="text" value="IT & INFRASTRUCTURE DIVISION" placeholder="IT & INFRASTRUCTURE DIVISION" />
+                </div>
+                <div class="row-2">
+                  <div class="field">
+                    <label for="badgeFoot">Footer left</label>
+                    <input id="badgeFoot" type="text" value="www.visco.hk" placeholder="www.visco.hk" />
+                  </div>
+                  <div class="field">
+                    <label for="badgeFootRight">Footer right</label>
+                    <input id="badgeFootRight" type="text" value="SECURITY ACCESS ID" placeholder="SECURITY ACCESS ID" />
+                  </div>
                 </div>
               </div>
 
@@ -1410,7 +1429,9 @@
         org: $("badgeOrg").value,
         title: cardKind==="todo" ? $("todoTitle").value : cardKind === "memo" ? $("memoTitle").value : $("badgeTitle").value,
         subtitle: $("badgeSub").value,
+        dept: $("badgeDept").value,
         footer: $("badgeFoot").value,
+        footer_right: $("badgeFootRight").value,
         body: $("memoBody").value,
         calendar_date: hkDate(),
         event_title: $("calEventTitle").value,
@@ -1577,41 +1598,330 @@
       return out;
     }
 
+    let badgePhotoImg = null;
+
+    function roundedRectPath(ctx, x, y, w, h, r) {
+      const rr = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.lineTo(x + w - rr, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+      ctx.lineTo(x + w, y + h - rr);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+      ctx.lineTo(x + rr, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+      ctx.lineTo(x, y + rr);
+      ctx.quadraticCurveTo(x, y, x + rr, y);
+      ctx.closePath();
+    }
+
+    function drawViscoMark(ctx, x, y, scale, fg) {
+      const p = (pts) => {
+        ctx.beginPath();
+        ctx.moveTo(x + pts[0][0] * scale, y + pts[0][1] * scale);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(x + pts[i][0] * scale, y + pts[i][1] * scale);
+        ctx.closePath();
+        ctx.fill();
+      };
+      ctx.fillStyle = fg;
+      // Outer V
+      p([[0, 0], [11, 0], [40, 55], [60, 17], [71, 17], [40, 74]]);
+      // Inner V
+      p([[17, 0], [27, 0], [40, 25], [53, 0], [63, 0], [40, 43]]);
+      // Yellow accent parallelogram at top-right tip
+      ctx.fillStyle = "#f0d307";
+      p([[64, 12], [73, 12], [81, 0], [72, 0]]);
+    }
+
+    function drawBadgePhotoArea(ctx, fx, fy, frameSize, frameR, accentBg) {
+      const bw = 6;
+      const midX = fx + frameSize / 2;
+      const midY = fy + frameSize / 2;
+      const rightTopColor = accentBg === "#1f192b" ? "#c42e21" : accentBg;
+
+      // Multi-color segmented rounded frame: navy left, accent top-right, yellow bottom-right
+      const strokeSeg = (cx, cy, cw, ch, color) => {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cx, cy, cw, ch);
+        ctx.clip();
+        roundedRectPath(ctx, fx, fy, frameSize, frameSize, frameR);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = bw;
+        ctx.stroke();
+        ctx.restore();
+      };
+      strokeSeg(0, 0, midX, 1000, "#1f192b");
+      strokeSeg(midX, 0, 1000, midY, rightTopColor);
+      strokeSeg(midX, midY, 1000, 1000, "#f0d307");
+
+      // Inner photo box with crisp white mat
+      const inset = 12;
+      const px = fx + inset, py = fy + inset, ps = frameSize - inset * 2, pr = Math.max(8, frameR - 10);
+      ctx.save();
+      roundedRectPath(ctx, px, py, ps, ps, pr);
+      ctx.clip();
+      if (badgePhotoImg) {
+        const iw = badgePhotoImg.naturalWidth || badgePhotoImg.width;
+        const ih = badgePhotoImg.naturalHeight || badgePhotoImg.height;
+        const sc = Math.max(ps / iw, ps / ih);
+        const dw = iw * sc, dh = ih * sc;
+        const dx = px + (ps - dw) / 2;
+        const dy = py + (ps - dh) * (ih > iw ? 0.25 : 0.5);
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(badgePhotoImg, dx, dy, dw, dh);
+      } else {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(px, py, ps, ps);
+        // Clean minimalist portrait silhouette placeholder
+        ctx.fillStyle = "#1f192b";
+        ctx.beginPath();
+        ctx.arc(px + ps / 2, py + ps * 0.37, ps * 0.17, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(px + ps / 2, py + ps * 0.96, ps * 0.36, Math.PI, 0);
+        ctx.fill();
+      }
+      ctx.restore();
+      return { x: px, y: py, size: ps, r: pr };
+    }
+
     function drawCardOnCanvas(ctx, w, h) {
       const [bg, fg] = ACCENTS[cardAccent] || ACCENTS.red;
       const isP = h > w;
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = "#1f192b";
-      ctx.lineWidth = 4;
-      ctx.strokeRect(2, 2, w - 4, h - 4);
 
       if (cardKind === "badge") {
-        const hh = isP ? 126 : 96;
+        const hh = isP ? 132 : 88;
+        const stripeH = isP ? 11 : 8;
+        const yStepH = isP ? 14 : 10;
+        const splitX = Math.round(w * 0.69);
+
+        // Header band
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, w, hh);
-        ctx.fillStyle = fg;
-        ctx.font = `700 ${isP ? 24 : 22}px system-ui, sans-serif`;
-        ctx.fillText($("badgeOrg").value.trim(), 28, hh / 2 + 8, w - 56);
 
-        ctx.fillStyle = "#1f192b";
-        ctx.font = `700 ${isP ? 50 : 58}px system-ui, sans-serif`;
-        ctx.fillText($("badgeTitle").value.trim(), 32, hh + (isP ? 105 : 88), w - 64);
+        // Yellow stepped accent in bottom-right of header
+        ctx.fillStyle = "#f0d307";
+        ctx.beginPath();
+        ctx.moveTo(splitX + 10, hh - yStepH);
+        ctx.lineTo(w, hh - yStepH);
+        ctx.lineTo(w, hh);
+        ctx.lineTo(splitX, hh);
+        ctx.closePath();
+        ctx.fill();
 
-        ctx.fillStyle = bg;
-        if ($("badgeSub").value.trim()) ctx.fillRect(32, hh + (isP ? 132 : 112), 68, 6);
+        // Blue stepped bar below-left of header
+        ctx.fillStyle = bg === "#1945aa" ? "#c42e21" : "#1945aa";
+        ctx.beginPath();
+        ctx.moveTo(0, hh);
+        ctx.lineTo(splitX, hh);
+        ctx.lineTo(splitX - 8, hh + stripeH);
+        ctx.lineTo(0, hh + stripeH);
+        ctx.closePath();
+        ctx.fill();
 
-        ctx.fillStyle = "#1f192b";
-        ctx.font = `500 ${isP ? 26 : 28}px system-ui, sans-serif`;
-        ctx.fillText($("badgeSub").value.trim(), 32, hh + (isP ? 182 : 162), w - 64);
+        // V Logo + Company header (keeping original system-ui font)
+        const markScale = isP ? 0.92 : 0.66;
+        const markX = isP ? 26 : 22;
+        const markY = Math.round(((hh - yStepH) - 74 * markScale) / 2) + (isP ? 4 : 2);
+        drawViscoMark(ctx, markX, markY, markScale, fg);
 
-        const foot = $("badgeFoot").value.trim();
-        if (foot) {
-          ctx.fillRect(32, h - 66, w - 64, 2);
-          ctx.font = "500 20px system-ui, sans-serif";
-          ctx.fillText(foot, 32, h - 32, w - 64);
+        const orgText = $("badgeOrg").value.trim();
+        if (orgText) {
+          const textX = markX + Math.round(81 * markScale) + (isP ? 18 : 16);
+          const maxOrgW = w - textX - 20;
+          ctx.fillStyle = fg;
+          ctx.textAlign = "left";
+          let orgSize = isP ? 30 : 26;
+          ctx.font = `700 ${orgSize}px system-ui, sans-serif`;
+          if (ctx.measureText(orgText).width <= maxOrgW) {
+            ctx.fillText(orgText, textX, Math.round((hh - yStepH) / 2) + Math.round(orgSize * 0.38), maxOrgW);
+          } else {
+            // Wrap onto 2 lines if company name is longer
+            const words = orgText.split(/\s+/);
+            let line1 = words[0] || "", line2 = words.slice(1).join(" ");
+            if (words.length > 2) {
+              const mid = Math.ceil(words.length / 2);
+              line1 = words.slice(0, mid).join(" ");
+              line2 = words.slice(mid).join(" ");
+            }
+            orgSize = isP ? 28 : 22;
+            ctx.font = `700 ${orgSize}px system-ui, sans-serif`;
+            const centerY = Math.round((hh - yStepH) / 2) + 2;
+            const lh = Math.round(orgSize * 1.15);
+            if (line2) {
+              ctx.fillText(line1, textX, centerY - Math.round(lh * 0.12), maxOrgW);
+              ctx.fillText(line2, textX, centerY + Math.round(lh * 0.88), maxOrgW);
+            } else {
+              ctx.fillText(orgText, textX, centerY + Math.round(orgSize * 0.35), maxOrgW);
+            }
+          }
         }
-      } else if (interactiveTasks()) {
+
+        const nameText = $("badgeTitle").value.trim();
+        const roleText = $("badgeSub").value.trim();
+        const deptText = $("badgeDept").value.trim();
+        const footLeft = $("badgeFoot").value.trim();
+        const footRight = $("badgeFootRight").value.trim();
+
+        let photoRect;
+        if (isP) {
+          const frameSize = 264;
+          const fx = Math.round((w - frameSize) / 2);
+          const fy = 174;
+          photoRect = drawBadgePhotoArea(ctx, fx, fy, frameSize, 28, bg);
+
+          // Centered Name
+          if (nameText) {
+            ctx.fillStyle = "#1f192b";
+            ctx.textAlign = "center";
+            let nameSize = 48;
+            while (nameSize > 28) {
+              ctx.font = `700 ${nameSize}px system-ui, sans-serif`;
+              if (ctx.measureText(nameText).width <= w - 48) break;
+              nameSize -= 2;
+            }
+            ctx.fillText(nameText, w / 2, 502, w - 48);
+          }
+
+          // Blue Role Pill with red dot
+          if (roleText) {
+            let roleSize = 21;
+            ctx.font = `700 ${roleSize}px system-ui, sans-serif`;
+            let tw = ctx.measureText(roleText).width;
+            while (roleSize > 14 && tw > w - 120) {
+              roleSize -= 1;
+              ctx.font = `700 ${roleSize}px system-ui, sans-serif`;
+              tw = ctx.measureText(roleText).width;
+            }
+            const pillH = 42;
+            const pillW = Math.min(w - 56, Math.max(176, Math.round(tw + 66)));
+            const pillX = Math.round((w - pillW) / 2);
+            const pillY = 524;
+            roundedRectPath(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+            ctx.fillStyle = "#1945aa";
+            ctx.fill();
+
+            ctx.fillStyle = "#c42e21";
+            ctx.beginPath();
+            ctx.arc(pillX + 24, pillY + pillH / 2, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "#ffffff";
+            ctx.textAlign = "center";
+            ctx.fillText(roleText, pillX + 36 + (pillW - 52) / 2, pillY + Math.round(pillH / 2 + roleSize * 0.35), pillW - 52);
+          }
+
+          // Division / Department
+          if (deptText) {
+            ctx.fillStyle = "#1f192b";
+            ctx.textAlign = "center";
+            ctx.font = "600 18px system-ui, sans-serif";
+            ctx.fillText(deptText, w / 2, roleText ? 600 : 556, w - 44);
+          }
+        } else {
+          // Landscape 720 x 480 harmonious 2-column layout
+          const frameSize = 244;
+          const fx = 36;
+          const fy = 122;
+          photoRect = drawBadgePhotoArea(ctx, fx, fy, frameSize, 26, bg);
+
+          const rx = fx + frameSize + 32;
+          const maxRW = w - rx - 28;
+          ctx.textAlign = "left";
+          if (nameText) {
+            ctx.fillStyle = "#1f192b";
+            let nameSize = 46;
+            while (nameSize > 28) {
+              ctx.font = `700 ${nameSize}px system-ui, sans-serif`;
+              if (ctx.measureText(nameText).width <= maxRW) break;
+              nameSize -= 2;
+            }
+            ctx.fillText(nameText, rx, 214, maxRW);
+          }
+
+          if (roleText) {
+            let roleSize = 20;
+            ctx.font = `700 ${roleSize}px system-ui, sans-serif`;
+            let tw = ctx.measureText(roleText).width;
+            while (roleSize > 14 && tw > maxRW - 60) {
+              roleSize -= 1;
+              ctx.font = `700 ${roleSize}px system-ui, sans-serif`;
+              tw = ctx.measureText(roleText).width;
+            }
+            const pillH = 40;
+            const pillW = Math.min(maxRW, Math.max(168, Math.round(tw + 62)));
+            const pillY = 238;
+            roundedRectPath(ctx, rx, pillY, pillW, pillH, pillH / 2);
+            ctx.fillStyle = "#1945aa";
+            ctx.fill();
+
+            ctx.fillStyle = "#c42e21";
+            ctx.beginPath();
+            ctx.arc(rx + 22, pillY + pillH / 2, 6, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "#ffffff";
+            ctx.fillText(roleText, rx + 38, pillY + Math.round(pillH / 2 + roleSize * 0.35), pillW - 52);
+          }
+
+          if (deptText) {
+            ctx.fillStyle = "#1f192b";
+            ctx.font = "600 18px system-ui, sans-serif";
+            ctx.fillText(deptText, rx, roleText ? 314 : 268, maxRW);
+          }
+        }
+
+        // Stepped dark footer + 4-color bottom edge strip
+        const barH = 10;
+        const footBot = h - barH;
+        const tabTop = footBot - (isP ? 62 : 56);
+        const rightTop = footBot - (isP ? 34 : 32);
+        const tabEnd = isP ? 168 : 238;
+        const bevel = isP ? 24 : 24;
+
+        ctx.fillStyle = "#1f192b";
+        ctx.beginPath();
+        ctx.moveTo(0, tabTop);
+        ctx.lineTo(tabEnd, tabTop);
+        ctx.lineTo(tabEnd + bevel, rightTop);
+        ctx.lineTo(w, rightTop);
+        ctx.lineTo(w, footBot);
+        ctx.lineTo(0, footBot);
+        ctx.closePath();
+        ctx.fill();
+
+        if (footLeft) {
+          ctx.fillStyle = "#ffffff";
+          ctx.textAlign = "left";
+          ctx.font = `700 ${isP ? 20 : 19}px system-ui, sans-serif`;
+          ctx.fillText(footLeft, isP ? 22 : 26, footBot - (isP ? 22 : 18), footRight ? tabEnd - 12 : w - 48);
+        }
+        if (footRight) {
+          ctx.fillStyle = "#ffffff";
+          ctx.textAlign = "right";
+          ctx.font = "700 13px system-ui, sans-serif";
+          ctx.fillText(footRight, w - (isP ? 20 : 26), footBot - 11, w - tabEnd - bevel - 28);
+        }
+        ctx.textAlign = "left";
+
+        // 4-color bottom bar (Red, Yellow, Green, Blue)
+        const segColors = ["#c42e21", "#f0d307", "#36673f", "#1945aa"];
+        const segW = w / 4;
+        for (let i = 0; i < 4; i++) {
+          ctx.fillStyle = segColors[i];
+          ctx.fillRect(Math.round(i * segW), footBot, Math.ceil(segW), barH);
+        }
+        return photoRect;
+      } else {
+        ctx.strokeStyle = "#1f192b";
+        ctx.lineWidth = 4;
+        ctx.strokeRect(2, 2, w - 4, h - 4);
+      }
+
+      if (interactiveTasks()) {
         drawTasks(ctx);
       } else if (cardKind==="todo") {
         ctx.fillStyle=bg; ctx.fillRect(0,0,w,82);
@@ -1695,6 +2005,7 @@
       const work = document.createElement("canvas");
       let w, h, orient, mode, dither;
 
+      let badgePhotoRect = null;
       if (activeTab === "gallery") return;
       if (activeTab === "card") {
         orient = $("cardOrientation").value;
@@ -1703,7 +2014,7 @@
         w = orient.startsWith("portrait") ? 480 : 720;
         h = orient.startsWith("portrait") ? 720 : 480;
         work.width = w; work.height = h;
-        drawCardOnCanvas(work.getContext("2d"), w, h);
+        badgePhotoRect = drawCardOnCanvas(work.getContext("2d"), w, h);
       } else {
         if (!loadedImg) return;
         const rot90 = (imageTurn % 180) !== 0;
@@ -1762,6 +2073,25 @@
 
       const srcImg = work.getContext("2d").getImageData(0, 0, w, h);
       const { outIdx, outImg } = quantizeCanvas(srcImg.data, w, h, mode, dither);
+      // Floyd-Steinberg dither strictly inside the badge user photo so faces look natural while text stays crisp
+      if (activeTab === "card" && cardKind === "badge" && badgePhotoImg && badgePhotoRect) {
+        const { x: rx, y: ry, size: rs, r: rr } = badgePhotoRect;
+        const sub = work.getContext("2d").getImageData(rx, ry, rs, rs);
+        const dq = quantizeCanvas(sub.data, rs, rs, mode, "floyd");
+        const dst = outImg.data, dsrc = dq.outImg.data;
+        for (let py = 0; py < rs; py++) {
+          for (let px = 0; px < rs; px++) {
+            const cx = px < rr ? rr - px : px >= rs - rr ? px - (rs - rr - 1) : 0;
+            const cy = py < rr ? rr - py : py >= rs - rr ? py - (rs - rr - 1) : 0;
+            if (cx * cx + cy * cy > rr * rr) continue;
+            const sp = py * rs + px;
+            const dp = (ry + py) * w + (rx + px);
+            outIdx[dp] = dq.outIdx[sp];
+            const si = sp * 4, di = dp * 4;
+            dst[di] = dsrc[si]; dst[di + 1] = dsrc[si + 1]; dst[di + 2] = dsrc[si + 2]; dst[di + 3] = 255;
+          }
+        }
+      }
       const bytes = encodeHardwareBytes(outIdx, w, h, orient, mode);
       const params = activeTab === "card" ? buildCardPayload() : {};
       const label = activeTab === "card" ? (cardKind === "calendar" ? params.event_title || "Calendar" : params.title || params.org || "Card") : currentFile.name;
@@ -1980,12 +2310,35 @@
         updateTiming();
         $("fieldsMemo").hidden = cardKind !== "memo";
         $("fieldsCalendar").hidden = cardKind !== "calendar";
-        $("cardOrientation").value = cardKind === "badge" ? "landscape" : "portrait";
+        $("cardOrientation").value = "portrait";
         schedulePreview(30);
       });
     });
+    $("btnBadgePhoto").addEventListener("click", () => $("badgePhotoInput").click());
+    $("badgePhotoInput").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const img = new Image();
+      img.src = URL.createObjectURL(file);
+      try { await img.decode(); }
+      catch { setToast("Unable to open photo.", "err"); return; }
+      finally { URL.revokeObjectURL(img.src); }
+      badgePhotoImg = img;
+      $("btnBadgePhoto").textContent = "Change photo";
+      $("btnBadgePhotoClear").hidden = false;
+      $("badgePhotoName").textContent = file.name;
+      schedulePreview(20);
+    });
+    $("btnBadgePhotoClear").addEventListener("click", () => {
+      badgePhotoImg = null;
+      $("badgePhotoInput").value = "";
+      $("btnBadgePhoto").textContent = "Choose photo";
+      $("btnBadgePhotoClear").hidden = true;
+      $("badgePhotoName").textContent = "No photo";
+      schedulePreview(20);
+    });
     for (const id of [
-      "cardOrientation", "cardMode", "badgeOrg", "badgeTitle", "badgeSub", "badgeFoot",
+      "cardOrientation", "cardMode", "badgeOrg", "badgeTitle", "badgeSub", "badgeDept", "badgeFoot", "badgeFootRight",
       "memoTitle", "memoBody", "calEventTitle", "calEventDate", "calAutoDaily"
     ]) {
       $(id).addEventListener("input", () => schedulePreview(120));
@@ -2182,7 +2535,7 @@
       $("btnSendBle").disabled = true;
       const prog = $("bleProgress");
       try {
-        const {bytes, mode} = selectedFrame();
+        const {bytes, mode, orientation, params} = selectedFrame();
         await ensureBleConnected();
 
         const readyP = waitForBleNotify((m) => m === "READY", 10000);
@@ -2218,7 +2571,26 @@
         await bleCtrlChr.writeValueWithResponse(textEnc.encode("COMMIT"));
         const doneMsg = await doneP;
         const sec = (Number(doneMsg.split(":")[1] || 0) / 1000).toFixed(1);
-        setToast(`Display updated in ${sec}s.`, "ok");
+        let suffix = "";
+        if (activeTab === "card" && cardKind === "calendar" && params?.auto_daily_calendar && mode === "6color") {
+          const rawTitle = (params.event_title || "").trim();
+          const title = /^[\x20-\x7e]+$/.test(rawTitle) ? rawTitle.slice(0, 40) : "";
+          const targetMs = params.event_date ? Date.parse(params.event_date + "T00:00:00Z") : NaN;
+          const cal = {
+            epoch: Math.floor(Date.now() / 1000),
+            rotation: { portrait_180: 1, landscape: 2, landscape_180: 3 }[orientation] || 0,
+            accent: { black: 0, yellow: 2, blue: 5, green: 6 }[params.accent] ?? 3,
+            title,
+            target: Number.isFinite(targetMs) ? Math.floor(targetMs / 86400000) : 0,
+          };
+          try {
+            const calP = waitForBleNotify((m) => m === "CAL_OK", 5000);
+            await bleCtrlChr.writeValueWithResponse(textEnc.encode("CAL:" + JSON.stringify(cal)));
+            await calP;
+            suffix = " Daily midnight auto-update enabled.";
+          } catch { /* Older firmware ignores CAL: */ }
+        }
+        setToast(`Display updated in ${sec}s.${suffix}`, "ok");
       } catch (err) {
         setToast(err.message, "err");
       } finally {
@@ -2366,12 +2738,13 @@
       return option?.textContent || ("Every " + value + " seconds");
     }
     function updateCalendarStatus() {
-      const offline = connected && $("calAutoDaily").checked && intervals.calendar === "midnight"
-        && $("cardMode").value === "6color";
-      $("calendarStatus").textContent = !connected ? "Bluetooth sends a single image" :
-        !$("calAutoDaily").checked ? "Single image" :
-        offline ? "Updates at Hong Kong midnight, even with the PC off after the first Wi-Fi sync." :
-        "PC required. For offline updates, select 6-Color Crisp and midnight HKT.";
+      const auto = $("calAutoDaily").checked;
+      const crisp = $("cardMode").value === "6color";
+      const offline = auto && crisp && (!connected || intervals.calendar === "midnight");
+      $("calendarStatus").textContent = !auto ? "Single image" :
+        !crisp ? "Select 6-Color Crisp for offline midnight updates." :
+        offline ? "Updates daily at Hong Kong midnight, even with the PC and phone off." :
+        "PC required. For offline updates, select Daily at midnight (HKT).";
     }
     for (const id of ["calAutoDaily", "cardMode"]) $(id).addEventListener("change", updateCalendarStatus);
     function updateTiming() {
