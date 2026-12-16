@@ -11,6 +11,9 @@
     } catch (_) {}
   </script>
   <link rel="manifest" href="./manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Orbitron:wght@500;600;700&display=swap" />
   <script src="./vendor/lunar.js"></script>
   <script src="./calendar.js"></script>
   <title>3.7" Blu-Eink Studio</title>
@@ -1722,41 +1725,47 @@
         ctx.closePath();
         ctx.fill();
 
-        // V Logo + Company header (keeping original system-ui font)
+        // V Logo + Company header (wide geometric tech font stacked on 2 lines to match Visco wordmark)
         const markScale = isP ? 0.92 : 0.66;
         const markX = isP ? 26 : 22;
         const markY = Math.round(((hh - yStepH) - 74 * markScale) / 2) + (isP ? 4 : 2);
         drawViscoMark(ctx, markX, markY, markScale, fg);
 
-        const orgText = $("badgeOrg").value.trim();
+        const orgText = $("badgeOrg").value.trim().toUpperCase();
         if (orgText) {
           const textX = markX + Math.round(81 * markScale) + (isP ? 18 : 16);
-          const maxOrgW = w - textX - 20;
+          const maxOrgW = w - textX - 18;
+          const words = orgText.split(/\s+/);
+          let lines = [orgText];
+          if (words.length >= 2) {
+            const mid = words.length === 2 ? 1 : Math.ceil(words.length / 2);
+            lines = [words.slice(0, mid).join(" "), words.slice(mid).join(" ")];
+          }
+          const headerFont = (sz) => `400 ${sz}px "Michroma", "Orbitron", "Eurostile", system-ui, sans-serif`;
+          let orgSize = isP ? (lines.length === 2 ? 25 : 28) : (lines.length === 2 ? 19 : 22);
+          while (orgSize > 12) {
+            ctx.font = headerFont(orgSize);
+            if (lines.every((ln) => ctx.measureText(ln).width <= maxOrgW)) break;
+            orgSize -= 1;
+          }
+          ctx.font = headerFont(orgSize);
           ctx.fillStyle = fg;
+          ctx.strokeStyle = fg;
+          ctx.lineWidth = isP ? 1.15 : 0.9;
+          ctx.lineJoin = "round";
           ctx.textAlign = "left";
-          let orgSize = isP ? 30 : 26;
-          ctx.font = `700 ${orgSize}px system-ui, sans-serif`;
-          if (ctx.measureText(orgText).width <= maxOrgW) {
-            ctx.fillText(orgText, textX, Math.round((hh - yStepH) / 2) + Math.round(orgSize * 0.38), maxOrgW);
+          const drawOrgLine = (txt, lx, ly) => {
+            ctx.strokeText(txt, lx, ly, maxOrgW);
+            ctx.fillText(txt, lx, ly, maxOrgW);
+          };
+          if (lines.length === 2) {
+            const lh = Math.round(orgSize * 1.42);
+            const blockTop = markY + Math.round((74 * markScale - (orgSize + lh)) / 2) + Math.round(orgSize * 0.85);
+            drawOrgLine(lines[0], textX, blockTop);
+            drawOrgLine(lines[1], textX, blockTop + lh);
           } else {
-            // Wrap onto 2 lines if company name is longer
-            const words = orgText.split(/\s+/);
-            let line1 = words[0] || "", line2 = words.slice(1).join(" ");
-            if (words.length > 2) {
-              const mid = Math.ceil(words.length / 2);
-              line1 = words.slice(0, mid).join(" ");
-              line2 = words.slice(mid).join(" ");
-            }
-            orgSize = isP ? 28 : 22;
-            ctx.font = `700 ${orgSize}px system-ui, sans-serif`;
-            const centerY = Math.round((hh - yStepH) / 2) + 2;
-            const lh = Math.round(orgSize * 1.15);
-            if (line2) {
-              ctx.fillText(line1, textX, centerY - Math.round(lh * 0.12), maxOrgW);
-              ctx.fillText(line2, textX, centerY + Math.round(lh * 0.88), maxOrgW);
-            } else {
-              ctx.fillText(orgText, textX, centerY + Math.round(orgSize * 0.35), maxOrgW);
-            }
+            const centerY = markY + Math.round(74 * markScale / 2) + Math.round(orgSize * 0.36);
+            drawOrgLine(lines[0], textX, centerY);
           }
         }
 
@@ -2073,6 +2082,25 @@
 
       const srcImg = work.getContext("2d").getImageData(0, 0, w, h);
       const { outIdx, outImg } = quantizeCanvas(srcImg.data, w, h, mode, dither);
+      // Remove yellow antialiasing fringe on white-on-red badge header text in 6-color mode
+      if (activeTab === "card" && cardKind === "badge" && mode === "6color" && cardAccent === "red") {
+        const isP = h > w;
+        const textMinX = isP ? 114 : 88;
+        const textMaxY = isP ? 118 : 78;
+        const dst = outImg.data, src = srcImg.data;
+        const redRgb = PALETTES["6color"].rgb[3], whiteRgb = PALETTES["6color"].rgb[1];
+        for (let py = 0; py < textMaxY; py++) {
+          for (let px = textMinX; px < w; px++) {
+            const dp = py * w + px;
+            if (outIdx[dp] !== 2) continue;
+            const di = dp * 4;
+            const toWhite = (src[di] + src[di + 1] + src[di + 2]) >= 510;
+            outIdx[dp] = toWhite ? 1 : 3;
+            const c = toWhite ? whiteRgb : redRgb;
+            dst[di] = c[0]; dst[di + 1] = c[1]; dst[di + 2] = c[2]; dst[di + 3] = 255;
+          }
+        }
+      }
       // Floyd-Steinberg dither strictly inside the badge user photo so faces look natural while text stays crisp
       if (activeTab === "card" && cardKind === "badge" && badgePhotoImg && badgePhotoRect) {
         const { x: rx, y: ry, size: rs, r: rr } = badgePhotoRect;
@@ -2337,6 +2365,11 @@
       $("badgePhotoName").textContent = "No photo";
       schedulePreview(20);
     });
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        if (activeTab === "card" && cardKind === "badge") refreshPreview();
+      });
+    }
     for (const id of [
       "cardOrientation", "cardMode", "badgeOrg", "badgeTitle", "badgeSub", "badgeDept", "badgeFoot", "badgeFootRight",
       "memoTitle", "memoBody", "calEventTitle", "calEventDate", "calAutoDaily"

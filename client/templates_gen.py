@@ -177,23 +177,32 @@ def render_badge_card(
     mark_y = int(round(((hh - y_step_h) - 74 * mark_scale) / 2)) + (4 if is_portrait else 2)
     _draw_visco_mark(draw, mark_x, mark_y, mark_scale, accent_fg)
 
-    org_text = org.strip()
+    org_text = org.strip().upper()
     if org_text:
         text_x = mark_x + int(round(81 * mark_scale)) + (18 if is_portrait else 16)
-        max_org_w = w - text_x - 20
-        org_size = 30 if is_portrait else 26
-        org_font = load_cjk_font(org_size, bold=True)
-        bbox = draw.textbbox((0, 0), org_text, font=org_font)
-        if (bbox[2] - bbox[0]) <= max_org_w:
-            oy = ((hh - y_step_h) - (bbox[3] - bbox[1])) // 2 - bbox[1]
-            draw.text((text_x, oy), org_text, fill=accent_fg, font=org_font)
+        max_org_w = w - text_x - 18
+        words = org_text.split()
+        if len(words) >= 2:
+            mid = 1 if len(words) == 2 else (len(words) + 1) // 2
+            lines = [" ".join(words[:mid]), " ".join(words[mid:])]
         else:
-            org_font = load_cjk_font(26 if is_portrait else 21, bold=True)
-            lines = _wrap_text(draw, org_text, org_font, max_org_w)[:2]
-            lh = int((26 if is_portrait else 21) * 1.2)
-            start_y = ((hh - y_step_h) - lh * len(lines)) // 2
+            lines = [org_text]
+        org_size = (28 if len(lines) == 2 else 30) if is_portrait else (21 if len(lines) == 2 else 24)
+        while org_size > 14:
+            org_font = load_cjk_font(org_size, bold=True)
+            if all((draw.textbbox((0, 0), ln, font=org_font)[2] - draw.textbbox((0, 0), ln, font=org_font)[0]) <= max_org_w for ln in lines):
+                break
+            org_size -= 1
+        org_font = load_cjk_font(org_size, bold=True)
+        if len(lines) == 2:
+            lh = int(org_size * 1.28)
+            start_y = mark_y + int(round((74 * mark_scale - lh * 2) / 2))
             for i, line in enumerate(lines):
                 draw.text((text_x, start_y + i * lh), line, fill=accent_fg, font=org_font)
+        else:
+            bbox = draw.textbbox((0, 0), lines[0], font=org_font)
+            oy = mark_y + int(round((74 * mark_scale - (bbox[3] - bbox[1])) / 2)) - bbox[1]
+            draw.text((text_x, oy), lines[0], fill=accent_fg, font=org_font)
 
     photo_img = _load_badge_photo(photo)
     name_text = title.strip()
