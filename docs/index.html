@@ -2,14 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="light dark" />
-  <script>
-    try {
-      document.querySelector('meta[name="color-scheme"]').content =
-        localStorage.getItem("color-scheme") ?? "light dark";
-    } catch (_) {}
-  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light" />
+  <meta name="theme-color" content="#f6f2ea" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -19,784 +14,1346 @@
   <title>3.7" Blu-Eink Studio</title>
   <style>
     :root {
-      color-scheme: light dark;
-      &:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
-      &:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+      color-scheme: light;
 
-      --bg: light-dark(#f3f5f8, #0e1116);
-      --surface: light-dark(#ffffff, #171b22);
-      --surface-2: light-dark(#f8fafc, #1f242e);
-      --border: light-dark(#dbe0e8, #2b3240);
-      --text: light-dark(#14181f, #eef2f7);
-      --muted: light-dark(#596373, #96a1b3);
-      --accent: light-dark(#1d4ed8, #60a5fa);
-      --accent-strong: light-dark(#1e40af, #3b82f6);
-      --accent-fg: light-dark(#ffffff, #0b1220);
-      --ok: light-dark(#15803d, #4ade80);
-      --warn: light-dark(#b45309, #fbbf24);
-      --err: light-dark(#b91c1c, #f87171);
-      --bezel: light-dark(#fcfcfd, #e6e9ef);
-      --radius: 14px;
+      /* Warm Paper Light Palette (Commercial Editorial E-Ink Studio) */
+      --bg: #f6f2ea;
+      --bg-warm: #efe8dc;
+      --surface: #fffdf9;
+      --surface-2: #f4eee4;
+      --surface-3: #ebe3d5;
+      --border: #e4dbcd;
+      --border-strong: #d3c7b4;
+      --text: #221d18;
+      --muted: #6e6459;
+      --subtle: #968b7d;
+
+      /* Terracotta Accent & Semantic Tokens */
+      --accent: #c45a2c;
+      --accent-hover: #a94920;
+      --accent-soft: #f9ebe3;
+      --accent-ring: rgba(196, 90, 44, 0.22);
+
+      --ok: #2e7d52;
+      --ok-soft: #e6f3eb;
+      --warn: #b36b12;
+      --warn-soft: #fcf1df;
+      --danger: #b83a2d;
+      --danger-soft: #fbeae8;
+
+      --radius: 16px;
+      --radius-md: 12px;
       --radius-sm: 9px;
+      --radius-pill: 999px;
+
+      --shadow-xs: 0 1px 2px rgba(42, 30, 18, 0.05);
+      --shadow-sm: 0 2px 8px rgba(42, 30, 18, 0.06), 0 1px 2px rgba(42, 30, 18, 0.04);
+      --shadow-md: 0 10px 30px rgba(42, 30, 18, 0.08), 0 2px 6px rgba(42, 30, 18, 0.04);
+      --shadow-bezel: 0 22px 48px rgba(42, 30, 18, 0.14), 0 4px 12px rgba(42, 30, 18, 0.08);
+
+      --font-sans: "Segoe UI Variable", "SF Pro Display", system-ui, -apple-system, "Segoe UI", Roboto, "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
     }
 
-    * { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
 
-    body {
+    html, body {
       margin: 0;
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Microsoft YaHei", sans-serif;
-      background: var(--bg);
+      padding: 0;
+      min-height: 100%;
+      background:
+        radial-gradient(1200px 600px at 12% -10%, rgba(238, 224, 203, 0.65), transparent 60%),
+        radial-gradient(900px 500px at 92% 0%, rgba(246, 232, 214, 0.55), transparent 55%),
+        var(--bg);
       color: var(--text);
-      accent-color: var(--accent);
+      font-family: var(--font-sans);
+      font-size: 14px;
       line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
     }
 
-    @supports not (accent-color: auto) {
-      input[type="range"] {
-        -webkit-appearance: none;
-        appearance: none;
-        height: 6px;
-        border-radius: 4px;
-        background: var(--border);
-      }
-      input[type="range"]::-webkit-slider-thumb {
-        -webkit-appearance: none;
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
-        background: var(--accent);
-        cursor: pointer;
-      }
+    /* Crisp inline SVG icons */
+    .ico {
+      width: 16px;
+      height: 16px;
+      flex: 0 0 auto;
+      display: inline-block;
+      stroke: currentColor;
+      stroke-width: 1.85;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      fill: none;
     }
+    .ico-sm { width: 14px; height: 14px; }
+    .ico-lg { width: 20px; height: 20px; }
+    .ico-xl { width: 26px; height: 26px; stroke-width: 1.5; }
 
+    /* App Container */
     .app {
-      max-width: 1280px;
+      max-width: 1240px;
       margin: 0 auto;
-      padding: 16px 20px 28px;
-      display: grid;
-      gap: 14px;
+      padding: 16px 22px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
     }
 
-    /* Top Bar */
+    /* Top Header */
     .topbar {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 12px 16px;
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 14px;
+      flex-wrap: wrap;
+      background: rgba(255, 253, 249, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 16px;
+      box-shadow: var(--shadow-sm);
     }
 
     .brand {
       display: flex;
       align-items: center;
       gap: 10px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(145deg, #d1683a, #b34d22);
+      color: #fffdf9;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: -0.02em;
+      box-shadow: 0 3px 10px rgba(196, 90, 44, 0.28);
+      flex: 0 0 auto;
+    }
+
+    .brand-title {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.15;
     }
 
     .brand h1 {
       margin: 0;
-      font-size: 1.08rem;
+      font-size: 15px;
       font-weight: 700;
-      letter-spacing: -0.01em;
+      letter-spacing: -0.02em;
+      color: var(--text);
     }
 
-    .chip {
-      display: inline-flex;
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .status-strip {
+      display: flex;
       align-items: center;
       gap: 6px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      white-space: nowrap;
-    }
-
-    .chip.ok {
-      color: var(--ok);
-      border-color: color-mix(in srgb, var(--ok) 40%, var(--border));
-      background: color-mix(in srgb, var(--ok) 10%, var(--surface));
-    }
-
-    .chip.warn {
-      color: var(--warn);
-      border-color: color-mix(in srgb, var(--warn) 40%, var(--border));
-      background: color-mix(in srgb, var(--warn) 10%, var(--surface));
-    }
-
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: currentColor;
-      display: inline-block;
+      flex-wrap: wrap;
     }
 
     .top-controls {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
     }
 
-    .inline-label {
-      font-size: 0.8rem;
-      color: var(--muted);
-      font-weight: 600;
+    /* Status Chips */
+    .chip {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-    }
-
-    /* Controls & Buttons */
-    input[type="text"],
-    input[type="password"],
-    input[type="number"],
-    input[type="date"],
-    textarea,
-    select {
-      width: 100%;
-      background: var(--surface-2);
-      color: var(--text);
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
       border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 7px 10px;
-      font: inherit;
-      font-size: 0.88rem;
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      line-height: 1.3;
     }
 
-    select.compact { width: auto; padding: 6px 9px; font-size: 0.83rem; }
+    .chip .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--subtle);
+      flex: 0 0 auto;
+    }
 
-    textarea { resize: vertical; min-height: 84px; }
+    .chip.ok {
+      background: var(--ok-soft);
+      border-color: rgba(46, 125, 82, 0.28);
+      color: var(--ok);
+    }
+    .chip.ok .dot { background: var(--ok); box-shadow: 0 0 0 3px rgba(46, 125, 82, 0.16); }
 
-    button {
-      font: inherit;
-      font-size: 0.86rem;
+    .chip.warn {
+      background: var(--warn-soft);
+      border-color: rgba(179, 107, 18, 0.28);
+      color: var(--warn);
+    }
+    .chip.warn .dot { background: var(--warn); }
+
+    .chip.err {
+      background: var(--danger-soft);
+      border-color: rgba(184, 58, 45, 0.28);
+      color: var(--danger);
+    }
+    .chip.err .dot { background: var(--danger); }
+
+    /* Buttons */
+    button, .btn {
+      appearance: none;
+      font-family: inherit;
+      font-size: 13px;
       font-weight: 600;
+      line-height: 1.2;
       color: var(--text);
-      background: var(--surface-2);
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
       padding: 8px 13px;
+      min-height: 36px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
-      transition: border-color 0.14s, background 0.14s, opacity 0.14s;
+      text-decoration: none;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 90ms ease, box-shadow 140ms ease;
+      user-select: none;
     }
 
-    button:hover:not(:disabled) {
-      border-color: var(--accent);
+    button:hover:not(:disabled), .btn:hover {
+      background: var(--surface-2);
+      border-color: var(--border-strong);
     }
 
-    button:focus-visible,
-    input:focus-visible,
-    select:focus-visible,
-    textarea:focus-visible {
+    button:active:not(:disabled), .btn:active {
+      transform: translateY(1px);
+    }
+
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
 
+    button:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+      transform: none;
+    }
+
     button.primary {
-      background: var(--accent-strong);
-      border-color: var(--accent-strong);
-      color: #ffffff;
-      padding: 10px 18px;
-      font-size: 0.92rem;
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fffdf9;
+      box-shadow: 0 2px 8px rgba(196, 90, 44, 0.24);
     }
-
     button.primary:hover:not(:disabled) {
-      filter: brightness(1.08);
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+      box-shadow: 0 4px 12px rgba(196, 90, 44, 0.30);
     }
 
-    button.sm {
-      padding: 5px 10px;
-      font-size: 0.79rem;
+    button.soft {
+      background: var(--accent-soft);
+      border-color: rgba(196, 90, 44, 0.28);
+      color: var(--accent);
+    }
+    button.soft:hover:not(:disabled) {
+      background: #f4dfd3;
+      border-color: rgba(196, 90, 44, 0.45);
+    }
+
+    button.danger {
+      color: var(--danger);
+      border-color: rgba(184, 58, 45, 0.26);
+      background: var(--surface);
+    }
+    button.danger:hover:not(:disabled) {
+      background: var(--danger-soft);
+      border-color: rgba(184, 58, 45, 0.45);
+    }
+
+    button.sm, .btn.sm {
+      padding: 6px 10px;
+      min-height: 32px;
+      font-size: 12.5px;
+      border-radius: 8px;
+    }
+
+    button.icon-only {
+      padding: 0;
+      width: 36px;
+      min-width: 36px;
+      min-height: 36px;
     }
 
     button.active-pill {
+      background: var(--accent);
       border-color: var(--accent);
+      color: #fffdf9;
+    }
+    button.active-pill:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    button.link-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      min-height: 0;
+      font-size: 12px;
+      font-weight: 600;
       color: var(--accent);
-      background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+    }
+    button.link-btn:hover:not(:disabled) {
+      background: none;
+      text-decoration: underline;
     }
 
-    button:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-
-    /* Main 2-column Workspace */
+    /* Main 2-Column Workspace */
     .workspace {
       display: grid;
-      grid-template-columns: 390px 1fr;
-      gap: 16px;
+      grid-template-columns: 430px minmax(0, 1fr);
+      gap: 20px;
       align-items: start;
     }
 
-    @media (max-width: 960px) {
-      .workspace { grid-template-columns: 1fr; }
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
     }
 
-    .sidebar-shell {
+    .panel {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
       overflow: hidden;
     }
 
-    /* Accessible Tabs (Modern Web Guidance) */
-    .tablist {
+    /* Mode Selector (3 Hardware SW1 Modes + Extra Tools) */
+    .mode-nav-bar {
+      padding: 13px 14px 12px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, #faf6ef 0%, #f5efe4 100%);
       display: flex;
-      overflow-x: auto;
-      border-block-end: 1px solid var(--border);
-      background: var(--surface-2);
-      scrollbar-width: none;
+      flex-direction: column;
+      gap: 10px;
     }
-    .tablist::-webkit-scrollbar { display: none; }
 
-    .tablist [role="tab"] {
-      flex: 1 0 auto;
-      position: relative;
-      border: none;
-      border-radius: 0;
-      background: transparent;
-      padding: 12px 14px;
+    .mode-nav-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .mode-nav-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
       color: var(--muted);
-      font-size: 0.87rem;
     }
 
-    .tablist [role="tab"]:hover {
+    .mode-nav-pills {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .mode-nav-pills button {
+      flex-direction: column;
+      gap: 5px;
+      padding: 10px 6px;
+      min-height: 62px;
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 700;
+      box-shadow: var(--shadow-xs);
+    }
+    .mode-nav-pills button:hover:not(:disabled) {
+      border-color: var(--border-strong);
       color: var(--text);
+      background: #fff;
     }
-
-    .tablist [role="tab"][aria-selected="true"] {
+    .mode-nav-pills button.is-active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
       color: var(--accent);
+      box-shadow: 0 2px 10px rgba(196, 90, 44, 0.14);
+    }
+    .mode-nav-pills button .ico { width: 20px; height: 20px; }
+
+    .mode-subbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .mode-subbar > span {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--subtle);
+    }
+    .mode-subbar-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .mode-subbar-links button {
+      padding: 4px 10px;
+      min-height: 28px;
+      font-size: 12px;
+      border-radius: var(--radius-pill);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .mode-subbar-links button.is-active {
+      background: var(--text);
+      border-color: var(--text);
+      color: #fffdf9;
     }
 
-    .tablist [role="tab"][aria-selected="true"]::after {
-      content: "";
+    /* Visually hidden tablist kept for accessible semantics & JS hooks */
+    .tablist.visually-hidden {
       position: absolute;
-      inset: auto 8px 0;
-      border-block-end: 3px solid var(--accent);
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
     }
 
-    /* Do not put padding/border on role=tabpanel itself because of hidden=until-found */
-    .tabpanels {
-      display: grid;
+    /* Update Schedule Strip */
+    #timing {
+      margin: 12px 14px 0;
+      padding: 11px 13px;
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
     }
-    .tabpanels > [role="tabpanel"] {
-      grid-area: 1 / 1;
+    .sched-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
     }
-    .tabpanels > [role="tabpanel"][hidden] {
-      pointer-events: none;
-      visibility: hidden;
+    .sched-head label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
+    .sched-head label .ico { color: var(--accent); }
+    .sched-sync {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .sched-static {
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+    }
+    #timingNote {
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.38;
+    }
+    .sched-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px 10px;
+      font-size: 11px;
+      color: var(--subtle);
+      padding-top: 6px;
+      border-top: 1px dashed var(--border-strong);
+    }
+    .sched-pills strong { color: var(--text); font-weight: 600; }
+
+    /* Panel Body */
     .panel-inner {
-      padding: 16px;
+      padding: 14px 15px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    /* Form Controls */
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+    .row-2 {
       display: grid;
-      gap: 14px;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      align-items: end;
+    }
+    .field label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .field label span {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text);
+      background: var(--surface-2);
+      padding: 1px 6px;
+      border-radius: 5px;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    input[type="date"],
+    input[type="number"],
+    select,
+    textarea {
+      width: 100%;
+      font-family: inherit;
+      font-size: 13.5px;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      min-height: 36px;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+    input[type="text"]:hover,
+    input[type="password"]:hover,
+    input[type="date"]:hover,
+    input[type="number"]:hover,
+    select:hover,
+    textarea:hover {
+      border-color: var(--border-strong);
+    }
+    input[type="text"]:focus,
+    input[type="password"]:focus,
+    input[type="date"]:focus,
+    input[type="number"]:focus,
+    select:focus,
+    textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-ring);
+      outline: none;
+    }
+    textarea {
+      min-height: 92px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+    input[type="range"] {
+      width: 100%;
+      margin: 2px 0;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
     }
 
     /* Dropzone */
     .dropzone {
-      display: block;
-      border: 2px dashed var(--border);
-      border-radius: 11px;
-      padding: 16px 12px;
+      position: relative;
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      padding: 16px 14px;
       text-align: center;
       cursor: pointer;
-      background: var(--surface-2);
-      transition: border-color 0.15s, background 0.15s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      transition: border-color 150ms ease, background 150ms ease;
     }
-    .dropzone:hover,
-    .dropzone.over {
+    .dropzone:hover, .dropzone.dragover {
       border-color: var(--accent);
-      background: color-mix(in srgb, var(--accent) 9%, var(--surface-2));
+      background: var(--accent-soft);
+    }
+    .dropzone-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      box-shadow: var(--shadow-xs);
     }
     .dropzone strong {
-      display: block;
-      font-size: 0.9rem;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .dropzone span {
-      font-size: 0.78rem;
+      font-size: 11.5px;
       color: var(--muted);
     }
-
-    .section-title {
-      font-size: 0.76rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--muted);
-      margin-bottom: -6px;
+    #fileInput {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
     }
 
-    .field {
-      display: grid;
-      gap: 5px;
-    }
-    .field label {
-      font-size: 0.81rem;
-      font-weight: 600;
-      color: var(--muted);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .row-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }
-
+    /* Pill Row & Presets */
     .pill-row {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
     }
-
-    .swatches {
-      display: flex;
-      gap: 8px;
-      align-items: center;
+    .preset-btn {
+      padding: 5px 10px;
+      min-height: 30px;
+      font-size: 12px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-2);
+      border-color: transparent;
+      color: var(--muted);
+    }
+    .preset-btn:hover:not(:disabled) {
+      background: var(--surface-3);
+      color: var(--text);
+      border-color: var(--border);
     }
 
+    /* Color Swatches */
+    .swatches {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
     .swatch {
       width: 26px;
       height: 26px;
-      border-radius: 50%;
-      border: 2px solid var(--border);
+      min-height: 26px;
       padding: 0;
-      cursor: pointer;
+      border-radius: 50%;
+      border: 2px solid var(--border-strong);
+      box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.45);
+      transition: transform 120ms ease, box-shadow 120ms ease;
     }
-    .swatch[aria-pressed="true"] {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
+    .swatch:hover { transform: scale(1.08); }
+    .swatch[aria-pressed="true"], .swatch.active-swatch {
+      border-color: var(--text);
+      box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
     }
 
-    details.fold {
+    /* Collapsible Advanced Drawer */
+    details.fold, details.setup-more {
       border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
+      border-radius: var(--radius-md);
       background: var(--surface-2);
-      padding: 9px 12px;
+      overflow: hidden;
     }
-    details.fold summary {
+    details.fold[open], details.setup-more[open] {
+      background: var(--surface);
+      border-color: var(--border-strong);
+    }
+    details.fold > summary, details.setup-more > summary {
+      list-style: none;
       cursor: pointer;
-      font-size: 0.84rem;
-      font-weight: 600;
+      padding: 10px 13px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
       user-select: none;
     }
-    details.fold .fold-body {
-      margin-top: 12px;
-      display: grid;
+    details.fold > summary::-webkit-details-marker,
+    details.setup-more > summary::-webkit-details-marker { display: none; }
+    .fold-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .fold-title .ico { color: var(--accent); }
+    details.fold > summary::after, details.setup-more > summary::after {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-right: 1.8px solid var(--muted);
+      border-bottom: 1.8px solid var(--muted);
+      transform: rotate(45deg);
+      transition: transform 180ms ease;
+      margin-right: 3px;
+      flex: 0 0 auto;
+    }
+    details.fold[open] > summary::after, details.setup-more[open] > summary::after {
+      transform: rotate(225deg);
+    }
+    .fold-body, .setup-options {
+      padding: 12px 13px 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
       gap: 11px;
+      background: var(--surface);
     }
 
-    /* Right Preview Stage */
+    /* On-Device 5-Slot Polaroid Album */
+    .dev-album {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .dev-album-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .dev-album-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .dev-album-title .ico { color: var(--accent); }
+    .dev-album-count {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: var(--radius-pill);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .dev-album-hint {
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+    .dev-album-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .dev-slot {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 5px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      cursor: pointer;
+      transition: border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+      box-shadow: var(--shadow-xs);
+      min-width: 0;
+    }
+    .dev-slot:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+    .dev-slot.is-current {
+      border-color: var(--accent);
+      background: #fff9f5;
+      box-shadow: 0 0 0 2px var(--accent-ring);
+    }
+    .dev-slot.is-target {
+      border-color: var(--ok);
+      box-shadow: 0 0 0 2px rgba(46, 125, 82, 0.24);
+    }
+    .dev-slot-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .dev-slot.is-current .dev-slot-top { color: var(--accent); }
+    .dev-slot-pill {
+      font-size: 9px;
+      font-weight: 800;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: var(--accent);
+      color: #fffdf9;
+    }
+    .dev-slot-thumb {
+      aspect-ratio: 240 / 320;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--subtle);
+      overflow: hidden;
+    }
+    .dev-slot-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .dev-slot-name {
+      font-size: 10px;
+      color: var(--text);
+      text-align: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .dev-slot-btns {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 3px;
+    }
+    .dev-slot-btns button {
+      padding: 2px 4px;
+      font-size: 10px;
+      min-height: 22px;
+      border-radius: 5px;
+    }
+
+    /* To-Do Interactive List */
+    #taskHead {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    #todoRows {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .task-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .task-row input[type="text"] { flex: 1; min-width: 0; }
+    .task-row.done input[type="text"] {
+      text-decoration: line-through;
+      color: var(--subtle);
+      background: var(--surface-2);
+    }
+    .task-row button {
+      width: 30px;
+      min-height: 30px;
+      padding: 0;
+      flex: none;
+      color: var(--muted);
+    }
+    .task-row.add-row button {
+      width: auto;
+      padding: 0 11px;
+      color: var(--text);
+    }
+
+    /* Calendar HK Holiday Card */
+    #holidayInfo {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 12px;
+    }
+    #holidayInfo strong { color: var(--text); font-size: 12.5px; }
+    #holidayInfo a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    #holidayInfo a:hover { text-decoration: underline; }
+    #holidayNames { color: var(--muted); }
+    .cal-title { font-family: 'Orbitron', sans-serif; }
+    .cal-sub { font-family: 'Michroma', sans-serif; }
+
+    /* Local Gallery Grid */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+      gap: 10px;
+    }
+    .gal-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .gal-card.is-active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-ring);
+    }
+    .gal-thumb {
+      aspect-ratio: 240 / 320;
+      background: var(--surface-3);
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+    .gal-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .gal-meta {
+      padding: 7px 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .gal-name {
+      color: var(--text);
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .gal-btns { display: flex; gap: 4px; }
+    .gal-btns button { flex: 1; font-size: 11px; padding: 3px 6px; min-height: 26px; }
+
+    /* Right Column: Live Preview Stage */
     .stage-card {
+      position: sticky;
+      top: 16px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 16px;
-      display: grid;
+      box-shadow: var(--shadow-md);
+      padding: 16px 18px 18px;
+      display: flex;
+      flex-direction: column;
       gap: 14px;
+      min-width: 0;
     }
 
     .stage-toolbar {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
+      flex-wrap: wrap;
     }
 
-    .stage-arena {
-      min-height: 460px;
-      border-radius: 12px;
+    .segmented {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      background: var(--surface-2);
       border: 1px solid var(--border);
-      background:
-        radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--muted) 22%, transparent) 1px, transparent 0)
-        0 0 / 18px 18px,
-        var(--surface-2);
+      border-radius: 10px;
+      padding: 3px;
+    }
+    .segmented button {
+      border: 0;
+      background: transparent;
+      min-height: 28px;
+      padding: 4px 10px;
+      font-size: 12px;
+      color: var(--muted);
+      border-radius: 7px;
+    }
+    .segmented button:hover:not(:disabled) {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.65);
+    }
+    .segmented button.active-pill {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: var(--shadow-xs);
+    }
+
+    .slot-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid rgba(196, 90, 44, 0.25);
+      border-radius: var(--radius-pill);
+      padding: 3px 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    /* Physical E-Ink Hardware Frame */
+    .stage-arena {
+      background: radial-gradient(circle at 50% 42%, #f6f0e5 0%, #ebe3d5 100%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 24px 18px;
       display: grid;
       place-items: center;
-      padding: 22px;
+      min-height: 410px;
       overflow: auto;
-      position: relative;
     }
 
-    /* Physical E-Ink Bezel Mockup */
     .eink-bezel {
-      background: var(--bezel);
+      background: linear-gradient(155deg, #fdfbf7 0%, #eee7db 100%);
+      border: 1px solid #d5cab8;
+      border-radius: 22px;
       padding: 16px 16px 24px;
-      border-radius: 16px;
-      box-shadow:
-        0 14px 34px rgb(0 0 0 / 0.22),
-        inset 0 1px 0 rgb(255 255 255 / 0.7);
-      border: 1px solid rgb(0 0 0 / 0.12);
-      transition: width 0.18s ease;
-      max-width: 100%;
-    }
-
-    .eink-bezel.landscape { width: min(100%, 660px); }
-    .eink-bezel.portrait  { width: min(100%, 420px); }
-    .eink-bezel.pixel-1x  { width: auto; max-width: none; }
-
-    .eink-screen {
-      width: 100%;
-      background: #ffffff;
-      border: 1px solid rgb(0 0 0 / 0.22);
-      border-radius: 3px;
-      overflow: hidden;
-      display: grid;
-      place-items: center;
-      position: relative;
+      box-shadow: var(--shadow-bezel), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
       user-select: none;
     }
+    .eink-bezel::after {
+      content: "BLU-EINK · 3.7\"";
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      color: #a19483;
+    }
 
-    .eink-bezel.landscape:not(.pixel-1x) .eink-screen { aspect-ratio: 720 / 480; }
-    .eink-bezel.portrait:not(.pixel-1x) .eink-screen  { aspect-ratio: 480 / 720; }
-
-    .eink-screen.pannable { cursor: grab; }
-    .eink-screen.pannable:active { cursor: grabbing; }
-
+    .eink-screen {
+      position: relative;
+      background: #f5f2ea;
+      border: 1px solid #cec3b0;
+      border-radius: 5px;
+      box-shadow: inset 0 1px 4px rgba(34, 29, 24, 0.14);
+      overflow: hidden;
+      cursor: grab;
+      touch-action: none;
+      display: grid;
+      place-items: center;
+    }
+    .eink-screen.dragging { cursor: grabbing; }
     .eink-screen img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      image-rendering: auto;
       display: block;
+      max-width: 100%;
+      height: auto;
       pointer-events: none;
     }
-
-    .eink-bezel.pixel-1x .eink-screen img {
-      width: auto;
-      height: auto;
-      image-rendering: pixelated;
-    }
+    .eink-screen.pixel-1x img { image-rendering: pixelated; }
 
     .empty-hint {
-      padding: 40px 20px;
+      width: 240px;
+      height: 360px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
       text-align: center;
-      color: #5b6472;
-      font-size: 0.9rem;
+      padding: 22px;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+    .empty-hint .ico { color: var(--subtle); }
+    .empty-hint strong { color: var(--text); font-size: 13.5px; }
+    .empty-hint kbd {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      padding: 1px 5px;
+      color: var(--text);
     }
 
     .stage-hint {
-      font-size: 0.78rem;
+      font-size: 12px;
       color: var(--muted);
       text-align: center;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 6px 10px;
     }
 
+    /* Compact SW1 Hardware Guide */
+    .sw1-guide {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      font-size: 11.5px;
+      color: var(--muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 7px 12px;
+    }
+    .sw1-guide strong { color: var(--text); font-weight: 700; }
+    .sw1-guide .sep { color: var(--border-strong); }
+
+    progress#bleProgress {
+      width: 100%;
+      height: 7px;
+      border-radius: var(--radius-pill);
+      overflow: hidden;
+      border: 0;
+      background: var(--surface-3);
+      accent-color: var(--accent);
+    }
+    progress#bleProgress::-webkit-progress-bar { background: var(--surface-3); border-radius: var(--radius-pill); }
+    progress#bleProgress::-webkit-progress-value { background: var(--accent); border-radius: var(--radius-pill); }
+
+    /* Stage Action Footer */
     .stage-footer {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding-top: 4px;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding-top: 12px;
       border-top: 1px solid var(--border);
     }
-
     .toast {
-      font-size: 0.85rem;
-      color: var(--muted);
-    }
-    .toast.ok   { color: var(--ok); font-weight: 600; }
-    .toast.warn { color: var(--warn); font-weight: 600; }
-    .toast.err  { color: var(--err); font-weight: 600; }
-
-    /* Gallery Grid */
-    .gallery-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      max-height: 520px;
-      overflow-y: auto;
-      padding-right: 2px;
-    }
-
-    .gal-item {
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--surface-2);
-      padding: 8px;
-      display: grid;
-      gap: 6px;
-    }
-
-    .gal-thumb {
-      width: 100%;
-      aspect-ratio: 3 / 2;
-      background: var(--bg);
-      border-radius: 6px;
-      overflow: hidden;
-      display: grid;
-      place-items: center;
-    }
-    .gal-thumb img {
-      max-width: 100%;
-      max-height: 100%;
-      object-fit: contain;
-    }
-    .gal-title {
-      font-size: 0.78rem;
+      font-size: 12.5px;
       font-weight: 600;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      color: var(--muted);
+      min-height: 20px;
     }
-    .gal-actions {
+    .toast.ok { color: var(--ok); }
+    .toast.err { color: var(--danger); }
+
+    .stage-actions {
       display: flex;
-      gap: 4px;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
     }
-    .gal-actions button {
-      flex: 1;
-      padding: 4px 6px;
-      font-size: 0.73rem;
+    .stage-actions button.primary {
+      padding: 9px 18px;
+      min-height: 40px;
+      font-size: 13.5px;
+      border-radius: 10px;
     }
 
-    /* Modal Dialog (Modern Web Guidance light-dismiss) */
-    dialog {
+    /* Settings Modal Dialog */
+    dialog#settingsDialog {
+      margin: auto;
+      padding: 0;
+      width: min(480px, calc(100vw - 24px));
+      max-height: calc(100dvh - 32px);
+      border: 1px solid var(--border);
+      border-radius: 18px;
       background: var(--surface);
       color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 0;
-      width: min(94vw, 510px);
-      max-height: 92dvh;
-      box-shadow: 0 20px 50px rgb(0 0 0 / 0.35);
+      box-shadow: 0 24px 60px rgba(34, 29, 24, 0.22);
+      overflow: hidden;
     }
-    dialog::backdrop {
-      background: rgb(0 0 0 / 0.52);
-      backdrop-filter: blur(2px);
+    dialog#settingsDialog::backdrop {
+      background: rgba(34, 29, 24, 0.36);
+      backdrop-filter: blur(4px);
     }
     .dlg-body {
-      padding: 18px 20px;
-      display: grid;
+      padding: 16px 18px 20px;
+      overflow-y: auto;
+      max-height: calc(100dvh - 36px);
+      display: flex;
+      flex-direction: column;
       gap: 14px;
     }
     .dlg-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      padding-bottom: 12px;
       border-bottom: 1px solid var(--border);
-      padding-bottom: 10px;
     }
     .dlg-head h2 {
       margin: 0;
-      font-size: 1rem;
-    }
-    .code-row {
-      display: flex;
-      gap: 8px;
+      font-size: 15.5px;
+      font-weight: 700;
+      display: inline-flex;
       align-items: center;
+      gap: 8px;
     }
-    .dlg-body { grid-template-columns:minmax(0,1fr); gap:0; padding:0 20px 20px; }
-    .dlg-head { padding:14px 0; background:var(--surface); }
-    .dlg-head h2 { font-size:1.16rem; }
-    .setup-step,.setup-options { display:grid; gap:10px; grid-template-columns:minmax(0,1fr); }
-    .setup-step,.setup-more { padding:16px 0; border-bottom:1px solid var(--border); }
-    .setup-more + .field,.setup-options { padding-top:14px; }
-    .setup-more summary { cursor:pointer; font-weight:650; }
-    .setup-step h3 { margin:0; font-size:1rem; }
-    .dlg-body p,#setupMessage,#calendarStatus { margin:0; color:var(--muted); font-size:.87rem; line-height:1.45; }
-    .dlg-body button { min-height:38px; white-space:normal; }
-    .dlg-body label { color:var(--text); }
-    .dlg-body input { min-height:42px; width:100%; }
-    .password-row { display:flex; position:relative; align-items:center; }
-    #blePass { padding-right:70px; }
-    #showPass { position:absolute; right:4px; background:none; border:0; color:var(--accent); }
-    #setupMessage { position:sticky; top:0; z-index:2; background:var(--surface-2); padding:12px; overflow-wrap:anywhere; }
-    #setupMessage[data-kind="err"] { color:var(--err); }
-    #setupMessage[data-kind="ok"], #studioStatus[data-ready="true"] { color:var(--ok); }
-    @media (max-width:480px) {
-      .dlg-body { padding:0 14px 14px; }
-      .dlg-body input { font-size:1rem; }
-      .dlg-body .pill-row { flex-wrap:wrap; }
+    .dlg-head h2 .ico { color: var(--accent); }
+    .setup-step {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
     }
-    #fileInput { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-    .sidebar-shell,.stage-card,.workspace,.field,.row-2 > *,.code-row > * { min-width:0; }
-    .row-2 { grid-template-columns:repeat(2,minmax(0,1fr)); }
-    .brand, .top-controls, .stage-toolbar, .stage-footer { flex-wrap:wrap; }
-    #fileName, .toast { overflow-wrap:anywhere; }
-    @media (max-width:600px) {
-      .workspace { grid-template-columns:minmax(0,1fr); }
-      .app { padding:8px; }
-      .stage-arena { min-height:220px; padding:10px; }
-      .tablist button { padding:10px 4px; font-size:.81rem; }
-      .panel-inner { padding:12px; }
-      .stage-footer .pill-row { width:100%; }
-      .stage-footer button { flex:1; }
-      select,input,textarea { max-width:100%; }
-      #fileInput { position:static; width:100%; height:auto; clip-path:none; }
+    .setup-step h3 {
+      margin: 0;
+      font-size: 12.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
     }
-    #timing { padding:12px 14px; border-bottom:1px solid var(--border); display:grid; gap:7px; background:var(--surface-2); }
-    .sched-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-    #timing label { font-size:.82rem; font-weight:700; }
-    .sched-sync { font-size:.7rem; font-weight:600; color:var(--muted); }
-    .sched-sync[data-state="synced"] { color:var(--ok); }
-    #timing select { font-weight:650; color:var(--accent); width:100%; }
-    .sched-static { font-size:.8rem; font-weight:600; color:var(--text); background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:7px 10px; }
-    .sched-pills { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; margin-top:2px; }
-    .sched-pill { display:flex; flex-direction:column; gap:1px; padding:5px 6px; border-radius:7px; border:1px solid var(--border); background:var(--surface); font-size:.69rem; text-align:left; cursor:pointer; color:var(--muted); }
-    .sched-pill strong { font-size:.72rem; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .sched-pill.active { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 10%, var(--surface)); }
-    #timing small, #holidayInfo { font-size:.76rem; line-height:1.4; color:var(--muted); }
-    #liveTiming { color:var(--accent); white-space:normal; }
-    .pill-row:has(.card-kind-btn) { display:grid; grid-template-columns:1fr 1fr; }
-    #holidayInfo { display:grid; gap:4px; }
-    #holidayInfo a { color:var(--accent); }
-    #fieldsTodo { gap:10px; }
-    #todoRows { display:grid; gap:6px; }
-    .todoRow { display:grid; grid-template-columns:16px 22px minmax(0,1fr); gap:8px; align-items:center; }
-    .todoRow span,#todoStatus { color:var(--muted); font-size:.82rem; }
-    .todoRow input[type=checkbox] { width:21px; height:21px; margin:0; accent-color:var(--ok); }
-    .todoRow input:checked + input { color:var(--muted); text-decoration:line-through; }
-    .todoRow input[type=text] { width:100%; min-width:0; }
-    #taskHead { display:flex; justify-content:space-between; align-items:center; gap:6px; }
-
-    /* Redesigned 3-Mode Studio Polish */
-    .app { max-width: 1320px; padding: 18px 22px 30px; gap: 16px; }
-    .topbar {
-      padding: 13px 18px;
-      box-shadow: 0 2px 10px rgb(0 0 0 / 0.06);
+    .setup-step p {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.42;
     }
-    .brand-mark {
-      width: 28px; height: 28px; border-radius: 8px;
-      background: linear-gradient(135deg, var(--accent-strong), #c42e21);
-      display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 0.78rem;
-      flex-shrink: 0; letter-spacing: -0.02em;
-    }
-    .workspace { grid-template-columns: 410px 1fr; gap: 18px; }
-    @media (max-width: 980px) { .workspace { grid-template-columns: 1fr; } }
-    .sidebar-shell {
-      box-shadow: 0 4px 18px rgb(0 0 0 / 0.08);
-      display: flex; flex-direction: column;
-    }
-    .mode-bar {
+    .password-row, .code-row {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: 1fr auto;
       gap: 6px;
-      padding: 12px 14px 10px;
+    }
+    #setupMessage, .setup-msg {
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
       background: var(--surface-2);
-      border-bottom: 1px solid var(--border);
+      color: var(--muted);
     }
-    .mode-pill {
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 3px; padding: 9px 6px; border-radius: 10px;
-      border: 1px solid var(--border); background: var(--surface);
-      color: var(--muted); font-size: 0.8rem; font-weight: 650;
-      transition: all 0.15s ease;
+    #setupMessage.ok, .setup-msg.ok { background: var(--ok-soft); color: var(--ok); }
+    #setupMessage.err, .setup-msg.err { background: var(--danger-soft); color: var(--danger); }
+
+    /* Mobile Responsive Layout */
+    @media (max-width: 960px) {
+      .app {
+        padding: 10px 12px calc(88px + env(safe-area-inset-bottom, 0px));
+        gap: 12px;
+      }
+      .topbar {
+        padding: 10px 12px;
+        gap: 10px;
+      }
+      .brand-sub { display: none; }
+      .workspace {
+        grid-template-columns: 1fr;
+        gap: 14px;
+      }
+      /* Put preview first on mobile for immediate visual feedback */
+      .stage-card {
+        position: static;
+        order: -1;
+        padding: 13px;
+        gap: 12px;
+      }
+      .stage-arena {
+        min-height: 290px;
+        padding: 16px 10px;
+      }
+      .eink-bezel {
+        padding: 12px 12px 18px;
+        border-radius: 18px;
+      }
+      .empty-hint {
+        width: min(210px, 60vw);
+        height: 260px;
+      }
+      /* Sticky bottom action bar on mobile */
+      .stage-footer {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 40;
+        background: rgba(255, 253, 249, 0.96);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border-top: 1px solid var(--border);
+        box-shadow: 0 -6px 24px rgba(34, 29, 24, 0.10);
+        padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+        flex-wrap: nowrap;
+      }
+      .stage-footer .toast { display: none; }
+      .stage-actions {
+        width: 100%;
+        flex-wrap: nowrap;
+      }
+      .stage-actions #btnSendBle,
+      .stage-actions #btnSend {
+        flex: 1;
+      }
+      .stage-actions .btn-label { display: none; }
+
+      /* Prevent iOS Safari input auto-zoom */
+      input[type="text"],
+      input[type="password"],
+      input[type="date"],
+      input[type="number"],
+      select,
+      textarea {
+        font-size: 16px;
+      }
     }
-    .mode-pill .mode-num {
-      font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em;
-      text-transform: uppercase; opacity: 0.7;
-    }
-    .mode-pill:hover { border-color: var(--accent); color: var(--text); }
-    .mode-pill.active {
-      background: color-mix(in srgb, var(--accent) 14%, var(--surface));
-      border-color: var(--accent);
-      color: var(--accent);
-      box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
-    }
-    .mode-subbar {
-      display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      padding: 7px 14px; background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      font-size: 0.75rem; color: var(--muted);
-    }
-    .mode-subbar-links { display: flex; gap: 4px; flex-wrap: wrap; }
-    .mode-subbar button { padding: 3px 8px; font-size: 0.73rem; border-radius: 6px; }
-    .tablist { display: none; }
-    .stage-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px 18px;
-      display: grid;
-      gap: 12px;
-      box-shadow: 0 4px 18px rgb(0 0 0 / 0.08);
-    }
-    .slot-badge {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 4px 10px; border-radius: 999px;
-      font-size: 0.76rem; font-weight: 650;
-      background: color-mix(in srgb, var(--accent) 13%, var(--surface-2));
-      border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
-      color: var(--accent);
-    }
-    .sw1-guide {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
-      gap: 6px 14px; padding: 8px 12px; border-radius: 10px;
-      background: var(--surface-2); border: 1px solid var(--border);
-      font-size: 0.76rem; color: var(--muted);
-    }
-    .sw1-guide strong { color: var(--text); font-weight: 650; }
-    .sw1-guide .sep { opacity: 0.35; }
-    .dev-album {
-      border: 1px solid var(--border); border-radius: 12px;
-      padding: 10px 12px; background: var(--surface-2);
-      display: grid; gap: 8px;
-    }
-    .dev-album-head {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    }
-    .dev-album-title {
-      font-size: 0.8rem; font-weight: 700; display: flex; align-items: center; gap: 6px;
-    }
-    .dev-album-count {
-      font-size: 0.7rem; font-weight: 700; padding: 1px 7px; border-radius: 999px;
-      background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent);
-    }
-    .dev-album-hint { font-size: 0.72rem; color: var(--muted); line-height: 1.35; }
-    .dev-album-grid {
-      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
-    }
-    .dev-slot {
-      border: 1px solid var(--border); border-radius: 8px; padding: 5px;
-      background: var(--surface); display: grid; gap: 4px; cursor: pointer;
-      transition: border-color 140ms, box-shadow 140ms;
-    }
-    .dev-slot:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
-    .dev-slot.is-target {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 1px var(--accent);
-    }
-    .dev-slot.is-active .dev-slot-idx { color: var(--accent); font-weight: 800; }
-    .dev-slot-top {
-      display: flex; align-items: center; justify-content: space-between;
-      font-size: 0.66rem; color: var(--muted);
-    }
-    .dev-slot-live {
-      font-size: 0.58rem; font-weight: 800; padding: 0 4px; border-radius: 4px;
-      background: var(--accent); color: #fff;
-    }
-    .dev-slot-thumb {
-      aspect-ratio: 2 / 3; border-radius: 5px; overflow: hidden;
-      background: var(--surface-2); border: 1px dashed var(--border);
-      display: grid; place-items: center; font-size: 0.65rem; color: var(--muted);
-    }
-    .dev-slot.has-photo .dev-slot-thumb { border-style: solid; }
-    .dev-slot-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .dev-slot-name {
-      font-size: 0.64rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-      color: var(--text); text-align: center;
-    }
-    .dev-slot-btns { display: grid; grid-template-columns: 1fr auto; gap: 3px; }
-    .dev-slot-btns button {
-      padding: 2px 4px; font-size: 0.62rem; min-height: 22px; border-radius: 5px;
+
+    @media (max-width: 520px) {
+      .dev-album-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .row-2 {
+        grid-template-columns: 1fr;
+      }
+      .sw1-guide .sep { display: none; }
+      .top-controls .btn-label-sm { display: none; }
     }
   </style>
 </head>
@@ -806,391 +1363,478 @@
     <header class="topbar">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">E6</span>
-        <h1>3.7" Blu-Eink Studio</h1>
-        <span id="deviceStateChip" class="chip" title="E-Ink power & connection state">
-          <span class="dot"></span>
-          <span id="deviceStateText">Waiting for the display…</span>
-        </span>
-        <span id="batteryChip" class="chip" hidden></span>
-        <span id="syncChip" class="chip" hidden></span>
+        <div class="brand-title">
+          <h1>Blu-Eink Studio</h1>
+          <span class="brand-sub">3.7" Color E-Paper Companion</span>
+        </div>
+        <div class="status-strip">
+          <span id="deviceStateChip" class="chip" title="E-Ink power &amp; connection state">
+            <span class="dot"></span>
+            <span id="deviceStateText">Waiting for display…</span>
+          </span>
+          <span id="batteryChip" class="chip" hidden></span>
+          <span id="syncChip" class="chip" hidden></span>
+        </div>
       </div>
 
       <div class="top-controls">
         <span id="liveTiming" class="chip" hidden></span>
         <button id="btnShowActive" type="button" class="sm" title="Preview the image saved for the display">
-          Current image
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="btn-label-sm">Saved</span>
         </button>
-        <button id="btnConnectBle" class="sm" type="button">Connect display</button>
-        <button id="btnLocal" class="sm" type="button">Find Studio</button>
-        <button id="btnOpenSettings" type="button" class="sm">
-          Settings
+        <button id="btnConnectBle" type="button" class="sm primary" title="Connect to the display over Bluetooth">
+          Connect
+        </button>
+        <button id="btnLocal" type="button" class="sm" hidden title="Connect to Studio running on this computer">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+          <span class="btn-label-sm">Local Studio</span>
+        </button>
+        <button id="btnOpenSettings" type="button" class="sm icon-only" title="Display &amp; Wi-Fi settings" aria-label="Settings">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
         </button>
       </div>
     </header>
 
-    <!-- Main 2-Column Studio -->
+    <!-- Main 2-Column Workspace -->
     <div class="workspace">
-      <!-- Left Sidebar Tabs -->
-      <aside class="sidebar-shell">
-        <nav class="mode-bar" aria-label="SW1 Display Modes">
-          <button type="button" class="mode-pill active" data-mode-nav="photo">
-            <span class="mode-num">SW1 · 1</span>
-            <span>Photo</span>
-          </button>
-          <button type="button" class="mode-pill" data-mode-nav="badge">
-            <span class="mode-num">SW1 · 2</span>
-            <span>Badge</span>
-          </button>
-          <button type="button" class="mode-pill" data-mode-nav="calendar">
-            <span class="mode-num">SW1 · 3</span>
-            <span>Calendar</span>
-          </button>
-        </nav>
-        <div class="mode-subbar">
-          <span>Extras</span>
-          <div class="mode-subbar-links">
-            <button type="button" class="sm" data-extra-nav="todo">To-Do</button>
-            <button type="button" class="sm" data-extra-nav="memo">Memo</button>
-            <button type="button" class="sm" data-extra-nav="gallery">Gallery</button>
-            <button type="button" class="sm" id="btnBleSwitchSlot" hidden title="Switch the connected display to this mode">Show on Display</button>
-          </div>
-        </div>
-        <div id="studioTablist" class="tablist" role="tablist" focusgroup="tablist nomemory" aria-label="Studio workspace">
-          <button type="button" role="tab" id="tab-photo" aria-selected="true" focusgroupstart>Photo Studio</button>
-          <button type="button" role="tab" id="tab-card" aria-selected="false">Card Maker</button>
-          <button type="button" role="tab" id="tab-gallery" aria-selected="false">Gallery</button>
-        </div>
-
-        <div id="timing">
-          <div class="sched-head">
-            <label for="scheduleSelect" id="timingLabel">Photo · Update schedule</label>
-            <span id="timingSync" class="sched-sync"></span>
-          </div>
-          <select id="scheduleSelect" aria-describedby="timingNote">
-            <option value="0">Manual only (SW1)</option>
-            <option value="900">Every 15 minutes</option>
-            <option value="1800">Every 30 minutes</option>
-            <option value="3600" selected>Every hour</option>
-            <option value="7200">Every 2 hours</option>
-            <option value="14400">Every 4 hours</option>
-            <option value="21600">Every 6 hours</option>
-            <option value="43200">Every 12 hours</option>
-            <option value="86400">Every 24 hours</option>
-          </select>
-          <select id="calScheduleSelect" aria-label="Calendar update schedule" hidden>
-            <option value="midnight" selected>Daily at midnight (HKT)</option>
-            <option value="0">Manual only (SW1)</option>
-          </select>
-          <div id="scheduleStatic" class="sched-static" hidden>Manual only (SW1) — no timer wakeups</div>
-          <small id="timingNote" role="status"></small>
-          <div id="timingSummary" class="sched-pills" aria-label="All 3 mode schedules"></div>
-        </div>
-        <div class="tabpanels">
-          <!-- TAB 1: PHOTO STUDIO -->
-          <section role="tabpanel" id="panel-photo" aria-labelledby="tab-photo">
-            <div class="panel-inner">
-              <label id="dropzone" class="dropzone" for="fileInput" tabindex="0">
-                <strong id="fileName">Drop photo, click to browse, or Ctrl+V</strong>
-                <span>PNG, JPG, WebP, BMP</span>
-              </label>
-              <input id="fileInput" type="file" accept="image/*" />
-
-              <div class="row-2">
-                <div class="field">
-                  <label for="orientation">Screen Orientation</label>
-                  <select id="orientation">
-                    <option value="auto" selected>Auto (Right-Side Up)</option>
-                    <option value="portrait">Portrait (480 × 720)</option>
-                    <option value="landscape">Landscape (720 × 480)</option>
-                    <option value="portrait_180">Portrait Flipped</option>
-                    <option value="landscape_180">Landscape Flipped</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label>Rotate photo</label>
-                  <div class="pill-row">
-                    <button id="btnTurnCCW" type="button" class="sm" style="flex:1">↺ 90°</button>
-                    <button id="btnTurnCW" type="button" class="sm" style="flex:1">↻ 90°</button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="field">
-                <label>Photo style</label>
-                <div class="pill-row">
-                  <button type="button" class="sm preset-btn active-pill" data-preset="natural">Natural</button>
-                  <button type="button" class="sm preset-btn" data-preset="vivid">Vivid E-Ink</button>
-                  <button type="button" class="sm preset-btn" data-preset="poster">Crisp Poster</button>
-                  <button type="button" class="sm preset-btn" data-preset="bw">B&amp;W Doc</button>
-                  <button type="button" class="sm preset-btn" data-preset="screen">Screenshot</button>
-                </div>
-              </div>
-
-              <div class="row-2">
-                <div class="field">
-                  <label for="fit">Framing</label>
-                  <select id="fit">
-                    <option value="cover" selected>Fill screen</option>
-                    <option value="contain">Fit entire photo</option>
-                    <option value="stretch">Stretch</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="zoom">Zoom <span id="valZoom">1.00×</span></label>
-                  <input id="zoom" type="range" min="0.5" max="3.0" step="0.05" value="1.0" />
-                </div>
-              </div>
-
-              <div class="field">
-                <label>Background color</label>
-                <div class="swatches" id="bgSwatches">
-                  <button type="button" class="swatch" data-bg="white" aria-pressed="true" title="White" style="background:#ffffff"></button>
-                  <button type="button" class="swatch" data-bg="black" aria-pressed="false" title="Black" style="background:#1f192b"></button>
-                  <button type="button" class="swatch" data-bg="red" aria-pressed="false" title="Red" style="background:#c42e21"></button>
-                  <button type="button" class="swatch" data-bg="yellow" aria-pressed="false" title="Yellow" style="background:#f0d307"></button>
-                  <button type="button" class="swatch" data-bg="blue" aria-pressed="false" title="Blue" style="background:#1945aa"></button>
-                  <button type="button" class="swatch" data-bg="green" aria-pressed="false" title="Green" style="background:#36673f"></button>
-                </div>
-              </div>
-
-              <div class="row-2">
-                <div class="field">
-                  <label for="mode">Color Mode</label>
-                  <select id="mode">
-                    <option value="qual" selected>48-Color Quality</option>
-                    <option value="fast">48-Color Fast</option>
-                    <option value="6color">6-Color Native</option>
-                    <option value="mono">B&amp;W Fast</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="dither">Color blending</label>
-                  <select id="dither">
-                    <option value="floyd" selected>Natural shading</option>
-                    <option value="halftone">Smooth dots</option>
-                    <option value="bayer">Even dots</option>
-                    <option value="none">Solid colors</option>
-                    <option value="text">Sharp black and white text</option>
-                  </select>
-                </div>
-              </div>
-
-              <details class="fold">
-                <summary>Adjust photo and add a caption</summary>
-                <div class="fold-body">
-                  <div class="field">
-                    <label for="brightness">Brightness <span id="valBrightness">1.00</span></label>
-                    <input id="brightness" type="range" min="0.5" max="1.6" step="0.05" value="1.0" />
-                  </div>
-                  <div class="field">
-                    <label for="contrast">Contrast <span id="valContrast">1.00</span></label>
-                    <input id="contrast" type="range" min="0.5" max="1.8" step="0.05" value="1.0" />
-                  </div>
-                  <div class="field">
-                    <label for="saturation">Saturation <span id="valSaturation">1.00</span></label>
-                    <input id="saturation" type="range" min="0.0" max="2.0" step="0.05" value="1.0" />
-                  </div>
-                  <div class="field">
-                    <label for="sharpness">Sharpness <span id="valSharpness">1.00</span></label>
-                    <input id="sharpness" type="range" min="0.5" max="2.5" step="0.1" value="1.0" />
-                  </div>
-                  <div class="field">
-                    <label for="caption">Caption (optional)</label>
-                    <input id="caption" type="text" placeholder="Add a caption" />
-                  </div>
-                  <div class="row-2">
-                    <select id="captionPos" aria-label="Caption position">
-                      <option value="bottom" selected>Bottom Banner</option>
-                      <option value="top">Top Banner</option>
-                    </select>
-                    <select id="captionTheme" aria-label="Caption color">
-                      <option value="dark" selected>Dark Bar</option>
-                      <option value="light">White Bar</option>
-                      <option value="red">Red Bar</option>
-                      <option value="yellow">Yellow Bar</option>
-                      <option value="blue">Blue Bar</option>
-                    </select>
-                  </div>
-                </div>
-              </details>
-
-              <div class="dev-album" id="deviceAlbum">
-                <div class="dev-album-head">
-                  <div class="dev-album-title">
-                    <span>On-Device Album</span>
-                    <span class="dev-album-count" id="devAlbumCount">0 / 5</span>
-                  </div>
-                  <button type="button" class="sm" id="btnRefreshAlbum" title="Read saved photos from display">Refresh</button>
-                </div>
-                <div class="dev-album-hint" id="devAlbumHint">
-                  Connect display to browse, switch, or delete stored photos. Double-click SW1 in Photo mode to cycle photos.
-                </div>
-                <div class="dev-album-grid" id="deviceAlbumGrid"></div>
+      <!-- Left Sidebar Controls -->
+      <aside class="sidebar">
+        <div class="panel">
+          <!-- Hardware SW1 Mode Switcher -->
+          <div class="mode-nav-bar">
+            <div class="mode-nav-head">
+              <span class="mode-nav-title">Display Modes · SW1</span>
+              <button type="button" class="sm soft" id="btnBleSwitchSlot" hidden title="Switch the connected display to this mode">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m10 9 5 2-5 2V9Z"/></svg>
+                Show on Screen
+              </button>
+            </div>
+            <div class="mode-nav-pills">
+              <button type="button" class="is-active" data-mode-nav="photo" title="SW1 Slot 1: Photo Frame (up to 5 photos)">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>
+                <span>Photo</span>
+              </button>
+              <button type="button" data-mode-nav="badge" title="SW1 Slot 2: ID Badge / Sign">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="11" r="2.2"/><path d="M6.5 16.5c.8-1.4 2-2 2.5-2s1.7.6 2.5 2"/><path d="M14.5 10h4M14.5 13.5h3"/></svg>
+                <span>Badge</span>
+              </button>
+              <button type="button" data-mode-nav="calendar" title="SW1 Slot 3: Live HK Calendar">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/></svg>
+                <span>Calendar</span>
+              </button>
+            </div>
+            <div class="mode-subbar">
+              <span>Extras</span>
+              <div class="mode-subbar-links">
+                <button type="button" class="sm" data-extra-nav="todo">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 11 2 2 4-4"/><rect x="3" y="4" width="18" height="16" rx="2"/></svg>
+                  To-Do
+                </button>
+                <button type="button" class="sm" data-extra-nav="memo">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+                  Memo
+                </button>
+                <button type="button" class="sm" data-extra-nav="gallery">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                  Gallery
+                </button>
               </div>
             </div>
-          </section>
+          </div>
 
-          <!-- TAB 2: CARD MAKER -->
-          <section role="tabpanel" id="panel-card" aria-labelledby="tab-card" hidden>
-            <div class="panel-inner">
-              <div class="field" hidden>
-                <label>Card Template</label>
-                <div class="pill-row">
-                  <button type="button" class="sm card-kind-btn active-pill" data-kind="badge" style="flex:1">Sign / Badge</button>
-                  <button type="button" class="sm card-kind-btn" data-kind="todo">To-do list</button>
-                  <button type="button" class="sm card-kind-btn" data-kind="memo" style="flex:1">Memo / Note</button>
-                  <button type="button" class="sm card-kind-btn" data-kind="calendar" style="flex:1">Calendar</button>
-                </div>
-              </div>
+          <div id="studioTablist" class="tablist visually-hidden" role="tablist" focusgroup="tablist nomemory" aria-label="Studio workspace">
+            <button type="button" role="tab" id="tab-photo" aria-selected="true" focusgroupstart>Photo Studio</button>
+            <button type="button" role="tab" id="tab-card" aria-selected="false">Card Maker</button>
+            <button type="button" role="tab" id="tab-gallery" aria-selected="false">Gallery</button>
+          </div>
 
-              <div class="row-2">
-                <div class="field">
-                  <label for="cardOrientation">Orientation</label>
-                  <select id="cardOrientation">
-                    <option value="landscape">Landscape (720 × 480)</option>
-                    <option value="portrait" selected>Portrait (480 × 720)</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="cardMode">Display colors</label>
-                  <select id="cardMode">
-                    <option value="6color" selected>6-Color Crisp (Fast)</option>
-                    <option value="qual">48 colors</option>
-                    <option value="mono">B&amp;W Fast</option>
-                  </select>
-                </div>
-              </div>
+          <!-- Per-Mode Update Schedule -->
+          <div id="timing">
+            <div class="sched-head">
+              <label for="scheduleSelect" id="timingLabel">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                Photo · Update schedule
+              </label>
+              <span id="timingSync" class="sched-sync"></span>
+            </div>
+            <select id="scheduleSelect" aria-describedby="timingNote">
+              <option value="0">Manual only (SW1)</option>
+              <option value="900">Every 15 minutes</option>
+              <option value="1800">Every 30 minutes</option>
+              <option value="3600" selected>Every hour</option>
+              <option value="7200">Every 2 hours</option>
+              <option value="14400">Every 4 hours</option>
+              <option value="21600">Every 6 hours</option>
+              <option value="43200">Every 12 hours</option>
+              <option value="86400">Every 24 hours</option>
+            </select>
+            <select id="calScheduleSelect" aria-label="Calendar update schedule" hidden>
+              <option value="midnight" selected>Daily at midnight (HKT)</option>
+              <option value="0">Manual only (SW1)</option>
+            </select>
+            <div id="scheduleStatic" class="sched-static" hidden>Manual only (SW1) — no timer wakeups</div>
+            <small id="timingNote" role="status"></small>
+            <div id="timingSummary" class="sched-pills" aria-label="All 3 mode schedules"></div>
+          </div>
 
-              <div class="field">
-                <label>Accent Color</label>
-                <div class="swatches" id="cardSwatches">
-                  <button type="button" class="swatch" data-accent="red" aria-pressed="true" title="Red" style="background:#c42e21"></button>
-                  <button type="button" class="swatch" data-accent="blue" aria-pressed="false" title="Blue" style="background:#1945aa"></button>
-                  <button type="button" class="swatch" data-accent="yellow" aria-pressed="false" title="Yellow" style="background:#f0d307"></button>
-                  <button type="button" class="swatch" data-accent="green" aria-pressed="false" title="Green" style="background:#36673f"></button>
-                  <button type="button" class="swatch" data-accent="black" aria-pressed="false" title="Black" style="background:#1f192b"></button>
-                </div>
-              </div>
+          <div class="tabpanels">
+            <!-- TAB 1: PHOTO STUDIO -->
+            <section role="tabpanel" id="panel-photo" aria-labelledby="tab-photo">
+              <div class="panel-inner">
+                <label id="dropzone" class="dropzone" for="fileInput" tabindex="0">
+                  <span class="dropzone-icon" aria-hidden="true">
+                    <svg class="ico ico-lg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  </span>
+                  <strong id="fileName">Drop photo, tap to browse, or Ctrl+V</strong>
+                  <span>PNG, JPG, WebP, BMP</span>
+                </label>
+                <input id="fileInput" type="file" accept="image/*" />
 
-              <!-- Badge fields -->
-              <div id="fieldsBadge" class="field" style="gap:10px">
-                <div class="field">
-                  <label>User photo</label>
-                  <input id="badgePhotoInput" type="file" accept="image/*" hidden />
-                  <div class="pill-row" style="align-items:center">
-                    <button type="button" class="sm" id="btnBadgePhoto">Choose photo</button>
-                    <button type="button" class="sm" id="btnBadgePhotoClear" hidden>Remove</button>
-                    <small id="badgePhotoName" style="color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">No photo</small>
-                  </div>
-                </div>
-                <div class="field">
-                  <label for="badgeOrg">Company</label>
-                  <input id="badgeOrg" type="text" value="Visco Technology" />
-                </div>
-                <div class="field">
-                  <label for="badgeTitle">Name or title</label>
-                  <input id="badgeTitle" type="text" value="Henry Chan" placeholder="Henry Chan" />
-                </div>
-                <div class="field">
-                  <label for="badgeSub">Role or subtitle</label>
-                  <input id="badgeSub" type="text" value="SYSTEM ANALYST" placeholder="SYSTEM ANALYST" />
-                </div>
-                <div class="field">
-                  <label for="badgeDept">Division or department</label>
-                  <input id="badgeDept" type="text" value="IT & INFRASTRUCTURE DIVISION" placeholder="IT & INFRASTRUCTURE DIVISION" />
-                </div>
+                <!-- Quick Controls: Orientation + 90° Turn -->
                 <div class="row-2">
                   <div class="field">
-                    <label for="badgeFoot">Footer left</label>
-                    <input id="badgeFoot" type="text" value="www.visco.hk" placeholder="www.visco.hk" />
+                    <label for="orientation">Orientation</label>
+                    <select id="orientation">
+                      <option value="auto" selected>Auto (Right-Side Up)</option>
+                      <option value="portrait">Portrait (480 × 720)</option>
+                      <option value="landscape">Landscape (720 × 480)</option>
+                      <option value="portrait_180">Portrait Flipped</option>
+                      <option value="landscape_180">Landscape Flipped</option>
+                    </select>
                   </div>
                   <div class="field">
-                    <label for="badgeFootRight">Footer right</label>
-                    <input id="badgeFootRight" type="text" value="SECURITY ACCESS ID" placeholder="SECURITY ACCESS ID" />
+                    <label>Rotate</label>
+                    <div class="pill-row">
+                      <button id="btnTurnCCW" type="button" class="sm" style="flex:1" title="Rotate 90° counter-clockwise">
+                        <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                        90°
+                      </button>
+                      <button id="btnTurnCW" type="button" class="sm" style="flex:1" title="Rotate 90° clockwise">
+                        <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+                        90°
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div id="fieldsTodo" class="field" hidden>
-                <label><input type="checkbox" id="interactiveTasks" checked /> Edit with SW1 · Wi-Fi</label>
-                <label for="todoTitle">List heading</label>
-                <input id="todoTitle" type="text" value="To-do list" maxlength="32" />
-                <div id="taskHead"><strong>Tasks</strong><small id="todoCount"></small></div>
-                <div id="todoRows"></div>
-                <small id="todoStatus" role="status"></small>
-                <div class="pill-row">
-                  <button id="taskReload" type="button" class="sm" hidden>Load current list</button>
-                  <button id="taskPrevious" type="button" class="sm" hidden>Earlier offline edits</button>
-                </div>
-              </div>
-              <!-- Memo fields -->
-              <div id="fieldsMemo" class="field" style="gap:10px" hidden>
+                <!-- 1-Click Photo Style Presets -->
                 <div class="field">
-                  <label for="memoTitle">Heading</label>
-                  <input id="memoTitle" type="text" value="" />
+                  <label>Style Preset</label>
+                  <div class="pill-row">
+                    <button type="button" class="sm preset-btn active-pill" data-preset="natural">Natural</button>
+                    <button type="button" class="sm preset-btn" data-preset="vivid">Vivid</button>
+                    <button type="button" class="sm preset-btn" data-preset="poster">Poster</button>
+                    <button type="button" class="sm preset-btn" data-preset="bw">B&amp;W</button>
+                    <button type="button" class="sm preset-btn" data-preset="screen">Screen</button>
+                  </div>
                 </div>
-                <div class="field">
-                  <label for="memoBody">Note</label>
-                  <textarea id="memoBody" placeholder="Write your note"></textarea>
-                </div>
-              </div>
 
-              <!-- Calendar fields -->
-              <div id="fieldsCalendar" class="field" style="gap:10px" hidden>
-                <div id="holidayInfo"><strong>農曆 · Hong Kong</strong>
-                  <a href="https://www.1823.gov.hk/common/ical/tc.json" target="_blank" rel="noopener">公眾假期 · HK Government 1823</a>
-                  <span id="holidayNames" lang="zh-HK"></span>
+                <!-- On-Device 5-Photo Polaroid Album -->
+                <div class="dev-album" id="deviceAlbum">
+                  <div class="dev-album-head">
+                    <div class="dev-album-title">
+                      <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg>
+                      <span>On-Device Album</span>
+                      <span class="dev-album-count" id="devAlbumCount">0 / 5</span>
+                    </div>
+                    <button type="button" class="sm" id="btnRefreshAlbum" title="Read saved photos from display">
+                      <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+                      Sync
+                    </button>
+                  </div>
+                  <div class="dev-album-hint" id="devAlbumHint">
+                    Connect display to browse, switch, or delete stored photos. Double-click SW1 in Photo mode to cycle.
+                  </div>
+                  <div class="dev-album-grid" id="deviceAlbumGrid"></div>
                 </div>
-                <div class="field">
-                  <label for="calEventTitle">Event name (optional)</label>
-                  <input id="calEventTitle" type="text" value="" />
-                </div>
-                <div class="field">
-                  <label for="calEventDate">Event date (optional)</label>
-                  <input id="calEventDate" type="date" value="" />
-                </div>
-                <label style="display:flex;align-items:center;gap:8px;font-size:0.83rem;cursor:pointer;">
-                  <input id="calAutoDaily" type="checkbox" checked />
-                  <span>Auto-update calendar</span>
-                </label>
-                <small id="calendarStatus" role="status"></small>
-              </div>
-            </div>
-          </section>
 
-          <!-- TAB 3: GALLERY & PLAYLIST -->
-          <section role="tabpanel" id="panel-gallery" aria-labelledby="tab-gallery" hidden>
-            <div class="panel-inner">
-              <div class="field">
-                <label for="pullSourceSelect">When the display wakes up</label>
-                <select id="pullSourceSelect">
-                  <option value="single">Show the latest image</option>
-                  <option value="playlist">Show the next starred image</option>
-                  <option value="live_calendar">Update the calendar</option>
-                </select>
-              </div>
+                <!-- Advanced Photo Tuning (Collapsed by Default) -->
+                <details class="fold">
+                  <summary>
+                    <span class="fold-title">
+                      <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+                      Advanced Tuning &amp; Caption
+                    </span>
+                  </summary>
+                  <div class="fold-body">
+                    <div class="row-2">
+                      <div class="field">
+                        <label for="fit">Framing</label>
+                        <select id="fit">
+                          <option value="cover" selected>Fill screen</option>
+                          <option value="contain">Fit entire photo</option>
+                          <option value="stretch">Stretch</option>
+                        </select>
+                      </div>
+                      <div class="field">
+                        <label for="zoom">Zoom <span id="valZoom">1.00×</span></label>
+                        <input id="zoom" type="range" min="0.5" max="3.0" step="0.05" value="1.0" />
+                      </div>
+                    </div>
 
-              <div id="galleryEmpty" style="font-size:0.84rem;color:var(--muted);padding:16px 4px;text-align:center;">
-                No saved images yet. Click <strong>Save to Gallery</strong> below any preview to build a collection or automatic slideshow!
+                    <div class="field">
+                      <label>Background fill</label>
+                      <div class="swatches" id="bgSwatches">
+                        <button type="button" class="swatch" data-bg="white" aria-pressed="true" title="White" style="background:#ffffff"></button>
+                        <button type="button" class="swatch" data-bg="black" aria-pressed="false" title="Black" style="background:#1f192b"></button>
+                        <button type="button" class="swatch" data-bg="red" aria-pressed="false" title="Red" style="background:#c42e21"></button>
+                        <button type="button" class="swatch" data-bg="yellow" aria-pressed="false" title="Yellow" style="background:#f0d307"></button>
+                        <button type="button" class="swatch" data-bg="blue" aria-pressed="false" title="Blue" style="background:#1945aa"></button>
+                        <button type="button" class="swatch" data-bg="green" aria-pressed="false" title="Green" style="background:#36673f"></button>
+                      </div>
+                    </div>
+
+                    <div class="row-2">
+                      <div class="field">
+                        <label for="mode">Color Mode</label>
+                        <select id="mode">
+                          <option value="qual" selected>48-Color Quality</option>
+                          <option value="fast">48-Color Fast</option>
+                          <option value="6color">6-Color Native</option>
+                          <option value="mono">B&amp;W Fast</option>
+                        </select>
+                      </div>
+                      <div class="field">
+                        <label for="dither">Dithering</label>
+                        <select id="dither">
+                          <option value="floyd" selected>Natural shading</option>
+                          <option value="halftone">Smooth dots</option>
+                          <option value="bayer">Even dots</option>
+                          <option value="none">Solid colors</option>
+                          <option value="text">Sharp B&amp;W text</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div class="field">
+                      <label for="brightness">Brightness <span id="valBrightness">1.00</span></label>
+                      <input id="brightness" type="range" min="0.5" max="1.6" step="0.05" value="1.0" />
+                    </div>
+                    <div class="field">
+                      <label for="contrast">Contrast <span id="valContrast">1.00</span></label>
+                      <input id="contrast" type="range" min="0.5" max="1.8" step="0.05" value="1.0" />
+                    </div>
+                    <div class="field">
+                      <label for="saturation">Saturation <span id="valSaturation">1.00</span></label>
+                      <input id="saturation" type="range" min="0.0" max="2.0" step="0.05" value="1.0" />
+                    </div>
+                    <div class="field">
+                      <label for="sharpness">Sharpness <span id="valSharpness">1.00</span></label>
+                      <input id="sharpness" type="range" min="0.5" max="2.5" step="0.1" value="1.0" />
+                    </div>
+
+                    <div class="field">
+                      <label for="caption">Caption (optional)</label>
+                      <input id="caption" type="text" placeholder="Add a banner caption" />
+                    </div>
+                    <div class="row-2">
+                      <select id="captionPos" aria-label="Caption position">
+                        <option value="bottom" selected>Bottom Banner</option>
+                        <option value="top">Top Banner</option>
+                      </select>
+                      <select id="captionTheme" aria-label="Caption color">
+                        <option value="dark" selected>Dark Bar</option>
+                        <option value="light">White Bar</option>
+                        <option value="red">Red Bar</option>
+                        <option value="yellow">Yellow Bar</option>
+                        <option value="blue">Blue Bar</option>
+                      </select>
+                    </div>
+                  </div>
+                </details>
               </div>
-              <div id="galleryGrid" class="gallery-grid"></div>
-            </div>
-          </section>
+            </section>
+
+            <!-- TAB 2: CARD MAKER (Badge / Calendar / To-Do / Memo) -->
+            <section role="tabpanel" id="panel-card" aria-labelledby="tab-card" hidden>
+              <div class="panel-inner">
+                <div class="field" hidden>
+                  <label>Card Template</label>
+                  <div class="pill-row">
+                    <button type="button" class="sm card-kind-btn active-pill" data-kind="badge" style="flex:1">Sign / Badge</button>
+                    <button type="button" class="sm card-kind-btn" data-kind="todo">To-do list</button>
+                    <button type="button" class="sm card-kind-btn" data-kind="memo" style="flex:1">Memo / Note</button>
+                    <button type="button" class="sm card-kind-btn" data-kind="calendar" style="flex:1">Calendar</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label>Accent Color</label>
+                  <div class="swatches" id="cardSwatches">
+                    <button type="button" class="swatch" data-accent="red" aria-pressed="true" title="Red" style="background:#c42e21"></button>
+                    <button type="button" class="swatch" data-accent="blue" aria-pressed="false" title="Blue" style="background:#1945aa"></button>
+                    <button type="button" class="swatch" data-accent="yellow" aria-pressed="false" title="Yellow" style="background:#f0d307"></button>
+                    <button type="button" class="swatch" data-accent="green" aria-pressed="false" title="Green" style="background:#36673f"></button>
+                    <button type="button" class="swatch" data-accent="black" aria-pressed="false" title="Black" style="background:#1f192b"></button>
+                  </div>
+                </div>
+
+                <!-- Badge fields -->
+                <div id="fieldsBadge" class="field" style="gap:10px">
+                  <div class="field">
+                    <label>Portrait photo</label>
+                    <input id="badgePhotoInput" type="file" accept="image/*" hidden />
+                    <div class="pill-row" style="align-items:center">
+                      <button type="button" class="sm" id="btnBadgePhoto">
+                        <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                        Choose photo
+                      </button>
+                      <button type="button" class="sm danger" id="btnBadgePhotoClear" hidden>Remove</button>
+                      <small id="badgePhotoName" style="color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">No photo</small>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="badgeOrg">Company</label>
+                    <input id="badgeOrg" type="text" value="Visco Technology" />
+                  </div>
+                  <div class="field">
+                    <label for="badgeTitle">Name or title</label>
+                    <input id="badgeTitle" type="text" value="Henry Chan" placeholder="Henry Chan" />
+                  </div>
+                  <div class="field">
+                    <label for="badgeSub">Role or subtitle</label>
+                    <input id="badgeSub" type="text" value="SYSTEM ANALYST" placeholder="SYSTEM ANALYST" />
+                  </div>
+                  <div class="field">
+                    <label for="badgeDept">Division or department</label>
+                    <input id="badgeDept" type="text" value="IT &amp; INFRASTRUCTURE DIVISION" placeholder="IT &amp; INFRASTRUCTURE DIVISION" />
+                  </div>
+                  <div class="row-2">
+                    <div class="field">
+                      <label for="badgeFoot">Footer left</label>
+                      <input id="badgeFoot" type="text" value="www.visco.hk" placeholder="www.visco.hk" />
+                    </div>
+                    <div class="field">
+                      <label for="badgeFootRight">Footer right</label>
+                      <input id="badgeFootRight" type="text" value="SECURITY ACCESS ID" placeholder="SECURITY ACCESS ID" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- To-Do fields -->
+                <div id="fieldsTodo" class="field" style="gap:10px" hidden>
+                  <label style="justify-content:flex-start;cursor:pointer;color:var(--text);">
+                    <input type="checkbox" id="interactiveTasks" checked />
+                    <span>Edit with SW1 · Wi-Fi</span>
+                  </label>
+                  <div class="field">
+                    <label for="todoTitle">List heading</label>
+                    <input id="todoTitle" type="text" value="To-do list" maxlength="32" />
+                  </div>
+                  <div id="taskHead"><strong>Tasks</strong><small id="todoCount"></small></div>
+                  <div id="todoRows"></div>
+                  <small id="todoStatus" role="status"></small>
+                  <div class="pill-row">
+                    <button id="taskReload" type="button" class="sm" hidden>Load current list</button>
+                    <button id="taskPrevious" type="button" class="sm" hidden>Earlier offline edits</button>
+                  </div>
+                </div>
+
+                <!-- Memo fields -->
+                <div id="fieldsMemo" class="field" style="gap:10px" hidden>
+                  <div class="field">
+                    <label for="memoTitle">Heading</label>
+                    <input id="memoTitle" type="text" value="" placeholder="Quick note" />
+                  </div>
+                  <div class="field">
+                    <label for="memoBody">Note</label>
+                    <textarea id="memoBody" placeholder="Write your note"></textarea>
+                  </div>
+                </div>
+
+                <!-- Calendar fields -->
+                <div id="fieldsCalendar" class="field" style="gap:10px" hidden>
+                  <div id="holidayInfo">
+                    <strong>農曆 · Hong Kong</strong>
+                    <a href="https://www.1823.gov.hk/common/ical/tc.json" target="_blank" rel="noopener">公眾假期 · HK Government 1823</a>
+                    <span id="holidayNames" lang="zh-HK"></span>
+                  </div>
+                  <div class="row-2">
+                    <div class="field">
+                      <label for="calEventTitle">Event name</label>
+                      <input id="calEventTitle" type="text" value="" placeholder="Optional reminder" />
+                    </div>
+                    <div class="field">
+                      <label for="calEventDate">Event date</label>
+                      <input id="calEventDate" type="date" value="" />
+                    </div>
+                  </div>
+                  <label style="justify-content:flex-start;cursor:pointer;color:var(--text);">
+                    <input id="calAutoDaily" type="checkbox" checked />
+                    <span>Auto-update calendar</span>
+                  </label>
+                  <small id="calendarStatus" role="status"></small>
+                </div>
+
+                <!-- Advanced Card Format (Collapsed by Default) -->
+                <details class="fold">
+                  <summary>
+                    <span class="fold-title">
+                      <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+                      Advanced Card Format
+                    </span>
+                  </summary>
+                  <div class="fold-body">
+                    <div class="row-2">
+                      <div class="field">
+                        <label for="cardOrientation">Orientation</label>
+                        <select id="cardOrientation">
+                          <option value="landscape">Landscape (720 × 480)</option>
+                          <option value="portrait" selected>Portrait (480 × 720)</option>
+                        </select>
+                      </div>
+                      <div class="field">
+                        <label for="cardMode">Display colors</label>
+                        <select id="cardMode">
+                          <option value="6color" selected>6-Color Crisp (Fast)</option>
+                          <option value="qual">48 colors</option>
+                          <option value="mono">B&amp;W Fast</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </section>
+
+            <!-- TAB 3: GALLERY & PLAYLIST -->
+            <section role="tabpanel" id="panel-gallery" aria-labelledby="tab-gallery" hidden>
+              <div class="panel-inner">
+                <div class="field">
+                  <label for="pullSourceSelect">When the display wakes up</label>
+                  <select id="pullSourceSelect">
+                    <option value="single">Show the latest image</option>
+                    <option value="playlist">Show the next starred image</option>
+                    <option value="live_calendar">Update the calendar</option>
+                  </select>
+                </div>
+
+                <div id="galleryEmpty" style="font-size:12.5px;color:var(--muted);padding:18px 8px;text-align:center;">
+                  No saved images yet. Click <strong>Save</strong> below any preview to build a collection or automatic slideshow.
+                </div>
+                <div id="galleryGrid" class="gallery-grid"></div>
+              </div>
+            </section>
+          </div>
         </div>
       </aside>
 
-      <!-- Right Preview & Action Stage -->
+      <!-- Right Preview & Action Stage (Moves to top on Mobile) -->
       <main class="stage-card">
         <div class="stage-toolbar">
-          <div class="pill-row">
-            <button id="btnViewDithered" type="button" class="sm active-pill">Display preview</button>
+          <div class="segmented" role="group" aria-label="Preview mode">
+            <button id="btnViewDithered" type="button" class="sm active-pill">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6M7 16h8"/></svg>
+              E-Ink
+            </button>
             <button id="btnViewOriginal" type="button" class="sm">Original</button>
-            <button id="btnPixel1x" type="button" class="sm" title="Toggle true 1:1 pixel view">1:1 Pixels</button>
-            <button id="btnResetCrop" type="button" class="sm" hidden>Reset Crop &amp; Sliders</button>
+            <button id="btnPixel1x" type="button" class="sm" title="Toggle true 1:1 pixel view">1:1</button>
+            <button id="btnResetCrop" type="button" class="sm" hidden title="Reset crop and sliders">Reset</button>
           </div>
           <div class="pill-row" style="align-items:center">
             <span id="slotBadge" class="slot-badge">Slot 1 · Photo</span>
-            <span id="canvasMeta" style="font-size:0.81rem;color:var(--muted);">720 × 480 · Ready</span>
+            <span id="canvasMeta" style="font-size:12px;color:var(--subtle);font-family:var(--font-mono);">720 × 480 · Ready</span>
           </div>
         </div>
 
@@ -1199,35 +1843,42 @@
             <div id="screenBox" class="eink-screen">
               <img id="previewImg" alt="Upright E-Ink display preview" hidden />
               <div id="emptyState" class="empty-hint">
-                <strong>Drop or paste <kbd>Ctrl+V</kbd> any photo</strong><br />
-                <span>Switch between <em>Photo</em>, <em>Badge</em>, and <em>Calendar</em> above — each saves to its own SW1 slot on your display.</span>
+                <svg class="ico ico-xl" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>
+                <strong>Drop or paste <kbd>Ctrl+V</kbd> any photo</strong>
+                <span>Switch between <em>Photo</em>, <em>Badge</em>, and <em>Calendar</em> — each saves to its own SW1 slot.</span>
               </div>
             </div>
           </div>
         </div>
 
         <div id="panHint" class="stage-hint" hidden>
-          Tip: Drag directly on the screen preview to adjust framing, or scroll on it to zoom.
+          Drag on the display preview to reframe, or scroll to zoom.
         </div>
 
         <div class="sw1-guide">
-          <span><strong>SW1 Click:</strong> Next mode</span>
-          <span class="sep">|</span>
-          <span><strong>Double-Click (Photo):</strong> Next photo</span>
-          <span class="sep">|</span>
-          <span><strong>Hold 2s:</strong> Setup / Sleep</span>
-          <span class="sep">|</span>
-          <span><strong>Hold 5s:</strong> Status</span>
+          <span><strong>SW1 Click</strong> Next mode</span>
+          <span class="sep">·</span>
+          <span><strong>Double-Click</strong> Next photo</span>
+          <span class="sep">·</span>
+          <span><strong>Hold 2s</strong> Connect / Sleep</span>
+          <span class="sep">·</span>
+          <span><strong>Hold 5s</strong> Status</span>
         </div>
 
-        <progress id="bleProgress" max="100" value="0" style="width:100%;height:8px;" hidden></progress>
+        <progress id="bleProgress" max="100" value="0" hidden></progress>
 
         <div class="stage-footer">
           <div id="toastMsg" role="status" class="toast">Ready.</div>
-          <div class="pill-row">
-            <button id="btnSaveGallery" type="button" disabled>Save to Gallery</button>
+          <div class="stage-actions">
+            <button id="btnSaveGallery" type="button" disabled title="Save to Studio Gallery">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+              <span class="btn-label">Save</span>
+            </button>
             <a id="downloadLink" download="blu-eink-preview.png" style="text-decoration:none" hidden>
-              <button type="button">Download PNG</button>
+              <button type="button" title="Download PNG">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span class="btn-label">PNG</span>
+              </button>
             </a>
             <button id="btnSendBle" type="button" class="primary" disabled title="Save to this SW1 slot over Bluetooth">
               Send to Photo (BLE)
@@ -1243,18 +1894,24 @@
   <dialog id="settingsDialog" closedby="any" aria-labelledby="settingsTitle">
     <div class="dlg-body">
       <div class="dlg-head">
-        <h2 id="settingsTitle">Display &amp; Studio</h2>
-        <form method="dialog"><button type="submit" class="sm">Close</button></form>
+        <h2 id="settingsTitle">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          Display &amp; Settings
+        </h2>
+        <form method="dialog"><button type="submit" class="sm">Done</button></form>
       </div>
+
       <div id="setupMessage" role="status" hidden></div>
+
       <section class="setup-step">
-        <h3>Connect your display</h3>
-        <p id="pairHint">Hold <strong>SW1</strong> for 2–3 seconds, release it, then choose <strong>Blu-Eink-3.7</strong> when prompted.</p>
+        <h3>Bluetooth Connection</h3>
+        <p id="pairHint">Hold <strong>SW1</strong> for 2–3 seconds, release, then choose <strong>Blu-Eink-3.7</strong>.</p>
         <button id="pairDisplay" type="button" class="primary">Connect with Bluetooth</button>
       </section>
+
       <section class="setup-step">
-        <h3>Set up Wi-Fi</h3>
-        <p>Use the same Wi-Fi network as your computer. The display needs 2.4 GHz.</p>
+        <h3>Wi-Fi (2.4 GHz)</h3>
+        <p>Used for midnight calendar refresh and optional local Studio updates.</p>
         <div class="field">
           <label for="bleSsid">Wi-Fi name</label>
           <input id="bleSsid" name="network" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" />
@@ -1268,30 +1925,40 @@
         </div>
         <button id="btnBleSaveCfg" type="button">Save Wi-Fi settings</button>
       </section>
-      <section class="setup-step">
-        <h3>Studio on this computer</h3>
-        <p id="studioStatus">Checking connection…</p>
-        <button id="linkStudio" type="button">Find Studio</button>
-      </section>
+
       <details class="setup-more">
-        <summary>Screen controls</summary>
+        <summary>
+          <span class="fold-title">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+            Screen Controls
+          </span>
+        </summary>
         <div class="setup-options">
-          <strong>Over Bluetooth</strong>
           <div class="pill-row">
-            <button id="btnBleSleep" type="button" class="sm">Put to sleep</button>
-            <button id="btnBleClear" type="button" class="sm">Clear screen now</button>
+            <button id="btnBleSleep" type="button" class="sm" style="flex:1">Put to sleep</button>
+            <button id="btnBleClear" type="button" class="sm danger" style="flex:1">Clear screen</button>
           </div>
           <div id="wifiClear" class="field">
-            <strong>Over Wi-Fi</strong>
-            <button id="btnQueueClear" type="button" class="sm">Send a blank screen</button>
+            <button id="btnQueueClear" type="button" class="sm">Send blank screen over Wi-Fi</button>
           </div>
         </div>
       </details>
+
       <details class="setup-more">
-        <summary>Advanced settings</summary>
+        <summary>
+          <span class="fold-title">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+            Advanced (Local Studio &amp; Direct IP)
+          </span>
+        </summary>
         <div class="setup-options">
+          <div class="field">
+            <label>Studio on this computer</label>
+            <p id="studioStatus" style="margin:0;font-size:12px;color:var(--muted);">Checking connection…</p>
+            <button id="linkStudio" type="button" class="sm">Find Studio</button>
+          </div>
           <div id="portField" class="field">
-            <label for="studioPort">Studio port on this computer</label>
+            <label for="studioPort">Studio port</label>
             <div class="code-row">
               <input id="studioPort" type="number" min="1" max="65535" placeholder="Automatic" />
               <button id="findPort" type="button" class="sm">Connect</button>
@@ -1300,26 +1967,17 @@
           <div class="field">
             <label for="blePullUrl">Studio address for the display</label>
             <input id="blePullUrl" type="text" placeholder="Find automatically" autocomplete="off" spellcheck="false" />
-            <p>Leave blank for automatic discovery. Saved with your Wi-Fi settings.</p>
           </div>
           <div id="directControls" class="field">
-            <label for="hostInput">Display address for direct updates (optional)</label>
-            <input id="hostInput" type="text" placeholder="IP address or device name" />
+            <label for="hostInput">Display IP / hostname (optional)</label>
+            <input id="hostInput" type="text" placeholder="e.g. 192.168.1.50" />
             <div class="pill-row">
-              <button id="btnPingDevice" type="button" class="sm">Check connection</button>
-              <button id="btnHttpSleep" type="button" class="sm">Put to sleep over Wi-Fi</button>
+              <button id="btnPingDevice" type="button" class="sm" style="flex:1">Ping</button>
+              <button id="btnHttpSleep" type="button" class="sm" style="flex:1">Sleep (Wi-Fi)</button>
             </div>
           </div>
         </div>
       </details>
-      <div class="field">
-        <strong>Appearance</strong>
-        <div class="pill-row" id="themeButtons">
-          <button type="button" class="sm" data-scheme="light dark">Match device</button>
-          <button type="button" class="sm" data-scheme="light">Light</button>
-          <button type="button" class="sm" data-scheme="dark">Dark</button>
-        </div>
-      </div>
     </div>
   </dialog>
 
@@ -1353,31 +2011,7 @@
     }
     $("btnOpenSettings").addEventListener("click", () => dlg.showModal());
 
-    // 2. Theme selector (Modern Web Guidance tri-state)
-    function syncThemeUI() {
-      const cur = document.querySelector('meta[name="color-scheme"]').content || "light dark";
-      for (const btn of $("themeButtons").querySelectorAll("button")) {
-        btn.classList.toggle("active-pill", btn.dataset.scheme === cur);
-      }
-    }
-    $("themeButtons").addEventListener("click", (e) => {
-      const btn = e.target.closest("button[data-scheme]");
-      if (!btn) return;
-      const val = btn.dataset.scheme;
-      document.querySelector('meta[name="color-scheme"]').content = val;
-      try {
-        if (val === "light dark") localStorage.removeItem("color-scheme");
-        else localStorage.setItem("color-scheme", val);
-      } catch (_) {}
-      syncThemeUI();
-    });
-    window.addEventListener("storage", (e) => {
-      if (e.key === "color-scheme") {
-        document.querySelector('meta[name="color-scheme"]').content = e.newValue ?? "light dark";
-        syncThemeUI();
-      }
-    });
-    syncThemeUI();
+    // 2. Warm light theme is fixed (no dark mode switcher)
 
     // Host persistence
     $("hostInput").value = localStorage.getItem("blu_eink_host") || "";
