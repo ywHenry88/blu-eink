@@ -2101,7 +2101,7 @@
         const calendar = calendarPlan({date,width:w,height:h,accent:cardAccent,holidays,
           title:$("calEventTitle").value.trim(),target:$("calEventDate").value});
         $("holidayNames").textContent = calendar.events.map(e => e.day + "日 " + e.name).join(" · ") ||
-          (Object.keys(holidays).some(k=>k.startsWith(date.slice(0,4))) ? "本月沒有公眾假期" : "未有假期資料");
+          (Object.keys(holidays).some(k=>k.startsWith(date.slice(0,4))) ? "本月沒有公眾假期" : (holidaysLoading ? "載入假期資料中…" : "未有假期資料"));
         ctx.save();
         ctx.textBaseline = "middle";
         for (const [op,x,y,...args] of calendar.commands) {
@@ -2995,19 +2995,62 @@
       $("liveTiming").hidden = !connected || !publishedKind;
       if (publishedKind) $("liveTiming").textContent = "Wi-Fi · "+kinds[publishedKind]+" · "+timingText(intervals[publishedKind]);
     }
+    function applyHolidayFeed(feed) {
+      let added = 0;
+      if (Array.isArray(feed)) {
+        for (const item of feed) {
+          const key = String(item?.date || "").replace(/-/g, "");
+          const name = item?.localName || item?.name;
+          if (/^\d{8}$/.test(key) && name && !holidays[key]) { holidays[key] = name; added++; }
+        }
+      } else if (feed?.vcalendar?.[0]?.vevent) {
+        for (const event of feed.vcalendar[0].vevent) {
+          const key = String(event?.dtstart?.[0] || "");
+          if (/^\d{8}$/.test(key) && event?.summary) { holidays[key] = event.summary; added++; }
+        }
+      }
+      return added;
+    }
+    async function fetchJsonSafe(url, timeoutMs = 6000) {
+      const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), cache: "no-cache" });
+      if (!response.ok) return null;
+      const text = (await response.text()).replace(/^\uFEFF/, "");
+      return JSON.parse(text);
+    }
+    let holidaysLoading = true;
     async function loadHolidays() {
-      const sources = ["./holidays.json"];
-      if (standalone) sources.push("https://www.1823.gov.hk/common/ical/tc.json");
-      for (const source of sources) {
-        try {
-          const response = await fetch(source,{signal:AbortSignal.timeout(5500)});
-          if (!response.ok) continue;
-          const feed = await response.json();
-          for (const event of feed.vcalendar[0].vevent) holidays[event.dtstart[0]] = event.summary;
-          if (activeTab === "card" && cardKind === "calendar") schedulePreview(0);
-        } catch { /* Keep the packaged 1823 data if cross-origin access is blocked. */ }
+      holidaysLoading = true;
+      try {
+        const cached = JSON.parse(localStorage.getItem("blu_eink_holidays_v1") || "null");
+        if (cached && typeof cached === "object") Object.assign(holidays, cached);
+      } catch {}
+      const year = Number(hkDate().slice(0, 4)) || new Date().getFullYear();
+      const apiBase = "https://date.nager.at/api/v3/PublicHolidays";
+      const onlineSources = [
+        `${apiBase}/${year}/HK`,
+        `${apiBase}/${year + 1}/HK`,
+      ];
+      if (location.protocol !== "file:") onlineSources.push("./holidays.json");
+      let updated = false;
+      try {
+        await Promise.allSettled(onlineSources.map(async (source) => {
+          try {
+            const feed = await fetchJsonSafe(source);
+            if (feed && applyHolidayFeed(feed) > 0) {
+              updated = true;
+              if (activeTab === "card" && cardKind === "calendar") schedulePreview(0);
+            }
+          } catch {}
+        }));
+        if (updated) {
+          try { localStorage.setItem("blu_eink_holidays_v1", JSON.stringify(holidays)); } catch {}
+        }
+      } finally {
+        holidaysLoading = false;
+        if (activeTab === "card" && cardKind === "calendar") schedulePreview(0);
       }
     }
+    window.addEventListener("online", () => loadHolidays());
     let previewDate = hkDate();
     setInterval(() => {
       const date = hkDate();
