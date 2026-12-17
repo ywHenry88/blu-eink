@@ -15,5 +15,7 @@ typedef struct {
     bool calendar;
 } status_info_t;
 
-#define STATUS_BYTES (480 * 720 / 2)
+#define STATUS_BYTES       (480 * 720 / 2)
+#define CONNECT_MONO_BYTES (480 * 720 / 8)
 void status_render(uint8_t *frame, const status_info_t *info);
+void status_render_connect_mono(uint8_t *mono, const status_info_t *info);

@@ -13,18 +13,24 @@ typedef struct {
 
 enum { BLACK = 0, WHITE = 1, RED = 3, BLUE = 5, GREEN = 6 };
 
-// Match Studio's portrait rotation and MSB-first JD7601 nibble packing.
-static void dot(uint8_t *frame, int x, int y, int ink)
-{
-    if ((unsigned)x >= 480 || (unsigned)y >= 720) return;
-    uint8_t *p = frame + 360 * x + (719 - y) / 2;
-    *p = y & 1 ? (*p & 15) | (ink << 4) : (*p & 240) | ink;
-}
+/* QR code for Blu-Eink Web Studio (29x29 modules, ECC-M, MSB-first per row). */
+#define QR_SIZE 29
+static const uint8_t k_qr_bits[QR_SIZE][4] = {
+    { 0xFE, 0x07, 0x93, 0xF8 }, { 0x82, 0x0F, 0x62, 0x08 }, { 0xBA, 0x13, 0xC2, 0xE8 },
+    { 0xBA, 0x5C, 0x22, 0xE8 }, { 0xBA, 0x43, 0xA2, 0xE8 }, { 0x82, 0xB1, 0x5A, 0x08 },
+    { 0xFE, 0xAA, 0xAB, 0xF8 }, { 0x00, 0x6C, 0x48, 0x00 }, { 0x96, 0xFB, 0xAD, 0x00 },
+    { 0x09, 0x94, 0x8E, 0x48 }, { 0xEF, 0x1E, 0xD7, 0xF0 }, { 0x65, 0x65, 0x1F, 0x30 },
+    { 0x12, 0x83, 0xDE, 0x58 }, { 0x9D, 0x66, 0x18, 0x00 }, { 0xE6, 0xB6, 0x6B, 0xF8 },
+    { 0x51, 0x09, 0xEF, 0xD0 }, { 0x73, 0xF4, 0x5C, 0x10 }, { 0x78, 0x5E, 0xC3, 0x48 },
+    { 0xB6, 0xFA, 0x49, 0x18 }, { 0x08, 0xE3, 0x7A, 0x18 }, { 0xB6, 0x71, 0xBF, 0xA0 },
+    { 0x00, 0x92, 0x18, 0xB8 }, { 0xFE, 0x50, 0xCA, 0x90 }, { 0x82, 0xA3, 0xB8, 0xE0 },
+    { 0xBA, 0x50, 0x4F, 0x98 }, { 0xBA, 0xB8, 0x46, 0xF0 }, { 0xBA, 0x44, 0xAC, 0xE8 },
+    { 0x82, 0x13, 0xCE, 0x10 }, { 0xFE, 0x97, 0x58, 0x10 },
+};
 
-static void rect(uint8_t *f, int x, int y, int w, int h, int ink)
+static inline bool qr_bit(int row, int col)
 {
-    for (int j = 0; j < h; ++j)
-        for (int i = 0; i < w; ++i) dot(f, x+i, y+j, ink);
+    return (k_qr_bits[row][col >> 3] & (0x80 >> (col & 7))) != 0;
 }
 
 static int width(const font_t *font, const char *s)
@@ -37,6 +43,21 @@ static int width(const font_t *font, const char *s)
     return w;
 }
 
+/* --- 4bpp 6-color framebuffer helpers (portrait 480x720) --- */
+
+static void dot(uint8_t *frame, int x, int y, int ink)
+{
+    if ((unsigned)x >= 480 || (unsigned)y >= 720) return;
+    uint8_t *p = frame + 360 * x + (719 - y) / 2;
+    *p = y & 1 ? (*p & 15) | (ink << 4) : (*p & 240) | ink;
+}
+
+static void rect(uint8_t *f, int x, int y, int w, int h, int ink)
+{
+    for (int j = 0; j < h; ++j)
+        for (int i = 0; i < w; ++i) dot(f, x + i, y + j, ink);
+}
+
 static void draw(uint8_t *f, const font_t *font, int x, int y, const char *s, int ink)
 {
     for (; *s; ++s) {
@@ -47,7 +68,7 @@ static void draw(uint8_t *f, const font_t *font, int x, int y, const char *s, in
         for (int row = 0; row < font->h; ++row) {
             for (int col = 0; col < font->w; ++col) {
                 int bit = row * font->w + col;
-                if (glyph[bit / 8] & (128 >> (bit % 8))) dot(f, x+col, y+row, ink);
+                if (glyph[bit / 8] & (128 >> (bit % 8))) dot(f, x + col, y + row, ink);
             }
         }
         x += font->widths[idx];
@@ -59,57 +80,131 @@ static void right(uint8_t *f, const font_t *font, int edge, int y, const char *s
     draw(f, font, edge - width(font, s), y, s, ink);
 }
 
+static void draw_qr(uint8_t *f, int x0, int y0, int scale, int ink)
+{
+    for (int r = 0; r < QR_SIZE; ++r) {
+        for (int c = 0; c < QR_SIZE; ++c) {
+            if (qr_bit(r, c)) {
+                rect(f, x0 + c * scale, y0 + r * scale, scale, scale, ink);
+            }
+        }
+    }
+}
+
+/* --- 1bpp fast B&W framebuffer helpers (portrait 480x720 -> 480 rows x 90 B) --- */
+
+static void mdot(uint8_t *mono, int x, int y, bool black)
+{
+    if ((unsigned)x >= 480 || (unsigned)y >= 720) return;
+    int hx = 719 - y;
+    int hy = x;
+    uint8_t *p = mono + hy * 90 + (hx >> 3);
+    uint8_t mask = (uint8_t)(0x80 >> (hx & 7));
+    if (black) *p |= mask;
+    else       *p &= (uint8_t)~mask;
+}
+
+static void mrect(uint8_t *m, int x, int y, int w, int h, bool black)
+{
+    for (int j = 0; j < h; ++j)
+        for (int i = 0; i < w; ++i) mdot(m, x + i, y + j, black);
+}
+
+static void mdraw(uint8_t *m, const font_t *font, int x, int y, const char *s, bool black)
+{
+    for (; *s; ++s) {
+        const char *p = strchr(font->chars, *s);
+        if (!p) continue;
+        int idx = p - font->chars;
+        const uint8_t *glyph = font->bits + idx * font->h * font->w / 8;
+        for (int row = 0; row < font->h; ++row) {
+            for (int col = 0; col < font->w; ++col) {
+                int bit = row * font->w + col;
+                if (glyph[bit / 8] & (128 >> (bit % 8))) mdot(m, x + col, y + row, black);
+            }
+        }
+        x += font->widths[idx];
+    }
+}
+
+static void mright(uint8_t *m, const font_t *font, int edge, int y, const char *s, bool black)
+{
+    mdraw(m, font, edge - width(font, s), y, s, black);
+}
+
+static void mcenter(uint8_t *m, const font_t *font, int y, const char *s, bool black)
+{
+    mdraw(m, font, (480 - width(font, s)) / 2, y, s, black);
+}
+
+static void mdraw_qr(uint8_t *m, int x0, int y0, int scale)
+{
+    for (int r = 0; r < QR_SIZE; ++r) {
+        for (int c = 0; c < QR_SIZE; ++c) {
+            if (qr_bit(r, c)) {
+                mrect(m, x0 + c * scale, y0 + r * scale, scale, scale, true);
+            }
+        }
+    }
+}
+
+/* --- Device Status screen (6-color) --- */
+
 void status_render(uint8_t *f, const status_info_t *s)
 {
     char buf[40];
     memset(f, 0x11, STATUS_BYTES);
-    rect(f, 0, 0, 480, 64, BLUE);
-    draw(f, &value, 24, 16, "Device status", WHITE);
-    right(f, &label, 456, 20, "BLU-EINK", WHITE);
 
+    /* Header */
+    rect(f, 0, 0, 480, 52, BLUE);
+    draw(f, &value, 24, 12, "Device status", WHITE);
+    right(f, &label, 456, 15, "BLU-EINK", WHITE);
+
+    /* Battery percentage + compact bar */
     bool valid = s->percent >= 0 && s->percent <= 100 && s->mv > 0;
     bool low = valid && s->percent <= 20;
     int ink = low ? RED : BLACK;
-    draw(f, &label, 24, 90, low ? "LOW BATTERY" : "BATTERY", ink);
+    draw(f, &label, 24, 62, low ? "LOW BATTERY" : "BATTERY", ink);
     if (valid) snprintf(buf, sizeof(buf), "%d%%", s->percent);
     else strcpy(buf, "--");
-    draw(f, &large, 18, 110, buf, ink);
+    draw(f, &large, 18, 78, buf, ink);
+
     if (valid) {
         int cv = (s->mv + 5) / 10;
         snprintf(buf, sizeof(buf), "%d.%02d V", cv / 100, cv % 100);
     } else strcpy(buf, "No reading");
-    right(f, &value, 456, 164, buf, BLACK);
+    right(f, &value, 456, 88, buf, BLACK);
 
-    rect(f, 24, 231, 420, 62, ink);
-    rect(f, 29, 236, 410, 52, WHITE);
-    rect(f, 444, 248, 12, 28, ink);
+    rect(f, 260, 134, 186, 44, ink);
+    rect(f, 264, 138, 178, 36, WHITE);
+    rect(f, 446, 146, 10, 20, ink);
     if (valid) {
         for (int i = 0; i < 10; ++i) {
             int fill = s->percent - i * 10;
             if (fill <= 0) break;
-            rect(f, 36 + 40*i, 242, fill >= 10 ? 36 : (36*fill+5)/10, 40, low ? RED : GREEN);
+            rect(f, 268 + 17 * i, 142, fill >= 10 ? 14 : (14 * fill + 5) / 10, 28, low ? RED : GREEN);
         }
     }
 
-    draw(f, &label, 24, 333, "LAST CONNECTION", BLUE);
-    rect(f, 24, 366, 432, 3, BLUE);
-    draw(f, &value, 24, 389, "Wi-Fi signal", BLACK);
+    /* Connection & Auto-wake */
+    rect(f, 24, 198, 432, 2, BLUE);
+    draw(f, &value, 24, 208, "Wi-Fi", BLACK);
     if (s->rssi < 0) {
         snprintf(buf, sizeof(buf), "%d dBm", s->rssi);
-        right(f, &value, 394, 389, buf, BLACK);
+        right(f, &value, 394, 208, buf, BLACK);
         int bars = 1 + (s->rssi >= -80) + (s->rssi >= -70) + (s->rssi >= -60);
         for (int i = 0; i < 4; ++i) {
-            rect(f, 410 + 12*i, 412 - 6*i, 9, 6 + 6*i, i < bars ? BLUE : BLACK);
-            if (i >= bars) rect(f, 412 + 12*i, 414 - 6*i, 5, 2 + 6*i, WHITE);
+            rect(f, 410 + 12 * i, 231 - 6 * i, 9, 6 + 6 * i, i < bars ? BLUE : BLACK);
+            if (i >= bars) rect(f, 412 + 12 * i, 233 - 6 * i, 5, 2 + 6 * i, WHITE);
         }
-    } else right(f, &value, 456, 389, "Unknown", BLACK);
+    } else {
+        right(f, &value, 456, 208, "Unknown", BLACK);
+    }
 
-    draw(f, &value, 24, 449, "Device IP", BLACK);
-    right(f, &value, 456, 449, s->ip[0] ? s->ip : "Unknown", BLACK);
-    draw(f, &value, 24, 509, "Studio", BLACK);
-    right(f, &value, 456, 509, s->studio[0] ? s->studio : "Unknown", BLACK);
-    rect(f, 24, 562, 432, 2, BLACK);
-    draw(f, &value, 24, 586, "Auto-wake", BLACK);
+    draw(f, &value, 24, 242, "IP", BLACK);
+    right(f, &value, 456, 242, s->ip[0] ? s->ip : "Unknown", BLACK);
+
+    draw(f, &value, 24, 276, "Auto-wake", BLACK);
     if (s->calendar) strcpy(buf, "Midnight HKT");
     else if (!s->pull || !s->interval) strcpy(buf, "Off");
     else if (s->interval % 3600 == 0)
@@ -117,12 +212,79 @@ void status_render(uint8_t *f, const status_info_t *s)
     else if (s->interval % 60 == 0)
         snprintf(buf, sizeof(buf), "%lu min", (unsigned long)(s->interval / 60));
     else snprintf(buf, sizeof(buf), "%lu s", (unsigned long)s->interval);
-    right(f, &value, 456, 586, buf, BLACK);
+    right(f, &value, 456, 276, buf, BLACK);
 
-    rect(f, 0, 652, 480, 68, BLACK);
+    /* SW1 & SW2 Button Cheat Sheet */
+    rect(f, 24, 314, 432, 2, BLUE);
+    draw(f, &label, 24, 324, "BUTTON GUIDE", BLUE);
+
+    draw(f, &value, 24, 354, "SW1 Tap", BLUE);
+    right(f, &value, 456, 354, "Switch mode", BLACK);
+
+    draw(f, &value, 24, 388, "SW1 2x Tap", BLUE);
+    right(f, &value, 456, 388, "Next photo", BLACK);
+
+    draw(f, &value, 24, 422, "SW1 Hold 2s", BLUE);
+    right(f, &value, 456, 422, "Connect - Update", BLACK);
+
+    draw(f, &value, 24, 456, "SW1 Hold 5s", BLUE);
+    right(f, &value, 456, 456, "Device status", BLACK);
+
+    draw(f, &value, 24, 490, "SW2 Press", RED);
+    right(f, &value, 456, 490, "Reset - Connect", BLACK);
+
+    /* GitHub Pages Web Studio QR Code (116x116 px) */
+    rect(f, 24, 528, 432, 2, BLACK);
+    draw(f, &label, 24, 544, "WEB STUDIO", BLUE);
+    draw(f, &value, 24, 578, "Scan QR to open", BLACK);
+    draw(f, &value, 24, 612, "Blu-Eink Studio", BLACK);
+    draw_qr(f, 340, 540, 4, BLACK);
+
+    /* Footer */
+    rect(f, 0, 668, 480, 52, BLACK);
     bool has_any = slot_has(SLOT_PHOTO) || slot_has(SLOT_BADGE) || slot_has(SLOT_CALENDAR);
-    const char *hint = has_any ? "Tap SW1 to return / switch" :
-                       s->pull ? "Tap SW1 for latest image" :
-                       s->setup ? "Setup active" : "Hold SW1 2s for setup";
-    draw(f, &value, (480-width(&value, hint))/2, 670, hint, WHITE);
+    const char *hint = has_any ? "Tap SW1 to return" :
+                       s->pull ? "Tap SW1 for latest" :
+                       s->setup ? "Connect mode active" : "Hold SW1 2s to connect";
+    draw(f, &value, (480 - width(&value, hint)) / 2, 680, hint, WHITE);
+}
+
+/* --- Fast B&W Connect / Update Overlay (~1.5 s mono refresh) --- */
+
+void status_render_connect_mono(uint8_t *m, const status_info_t *s)
+{
+    memset(m, 0x00, CONNECT_MONO_BYTES);
+
+    /* Header */
+    mrect(m, 0, 0, 480, 76, true);
+    mcenter(m, &label, 26, "CONNECT - UPDATE", false);
+
+    /* Immediate release callout */
+    mrect(m, 24, 96, 432, 74, true);
+    mrect(m, 29, 101, 422, 64, false);
+    mcenter(m, &value, 118, "RELEASE SW1 NOW", true);
+    mcenter(m, &value, 182, "Hold 5s for Device status", true);
+
+    /* Large centered QR code (174x174 px) */
+    mdraw_qr(m, (480 - QR_SIZE * 6) / 2, 232, 6);
+    mcenter(m, &value, 420, "Scan for Blu-Eink Studio", true);
+
+    /* BLE & Wi-Fi details */
+    mrect(m, 24, 466, 432, 3, true);
+    mdraw(m, &value, 24, 482, "BLE", true);
+    mright(m, &value, 456, 482, "Blu-Eink-3.7", true);
+
+    mdraw(m, &value, 24, 522, "Wi-Fi IP", true);
+    mright(m, &value, 456, 522, (s && s->ip[0]) ? s->ip : "Connecting...", true);
+
+    /* Quick controls while awake */
+    mrect(m, 24, 570, 432, 2, true);
+    mdraw(m, &value, 24, 584, "SW1 Tap", true);
+    mright(m, &value, 456, 584, "Switch mode", true);
+    mdraw(m, &value, 24, 618, "SW1 Hold 2s", true);
+    mright(m, &value, 456, 618, "Sleep now", true);
+
+    /* Footer */
+    mrect(m, 0, 668, 480, 52, true);
+    mcenter(m, &value, 680, "Ready for BLE - Wi-Fi", false);
 }

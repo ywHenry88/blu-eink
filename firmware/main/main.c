@@ -222,12 +222,33 @@ static bool show_status(bool setup)
     return true;
 }
 
-static int64_t measure_hold(bool button_wake)
+static bool show_connect_overlay(void)
+{
+    if (!hal_epd_lock(false)) return false;
+    uint8_t *mono = heap_caps_malloc(CONNECT_MONO_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!mono) {
+        ESP_LOGE(TAG, "Cannot allocate connect overlay buffer");
+        hal_epd_unlock();
+        return false;
+    }
+    status_render_connect_mono(mono, &status);
+    hal_epd_display_init();
+    hal_epd_display_mono(mono);
+    slot_set_status_shown(true);
+    calendar_invalidate();
+    wifi_pull_invalidate_frame();
+    heap_caps_free(mono);
+    hal_epd_unlock();
+    ESP_LOGI(TAG, "Connect overlay displayed (fast mono)");
+    return true;
+}
+
+static int64_t measure_hold(bool button_wake, int64_t limit_us)
 {
     if (gpio_get_level(PIN_WAKE_BUTTON)) return 0;
     int64_t start = button_wake ? 0 : esp_timer_get_time();
     int64_t held = 0;
-    while (!gpio_get_level(PIN_WAKE_BUTTON) && held < SW1_STATUS_US) {
+    while (!gpio_get_level(PIN_WAKE_BUTTON) && held < limit_us) {
         vTaskDelay(pdMS_TO_TICKS(20));
         held = esp_timer_get_time() - start;
     }
@@ -275,12 +296,30 @@ void app_main(void)
     gpio_config(&btn_cfg);
 
     esp_sleep_wakeup_cause_t wake_cause = esp_sleep_get_wakeup_cause();
-    int64_t held = measure_hold(wake_cause == ESP_SLEEP_WAKEUP_EXT0);
-    bool setup_hold = held >= SW1_SETUP_US && held < SW1_STATUS_US;
-    bool status_hold = held >= SW1_STATUS_US;
+    int64_t press_start = (wake_cause == ESP_SLEEP_WAKEUP_EXT0) ? 0 : esp_timer_get_time();
+    int64_t held = measure_hold(wake_cause == ESP_SLEEP_WAKEUP_EXT0, SW1_SETUP_US);
+    bool setup_hold = false;
+    bool status_hold = false;
+    bool connect_shown = false;
 
     battery_init();
     hal_epd_init();
+
+    /* Immediate visual feedback at 2.0 s so the user knows to release SW1. */
+    if (held >= SW1_SETUP_US) {
+        show_connect_overlay();
+        connect_shown = true;
+        while (!gpio_get_level(PIN_WAKE_BUTTON) &&
+               (esp_timer_get_time() - press_start) < SW1_STATUS_US) {
+            vTaskDelay(pdMS_TO_TICKS(20));
+        }
+        held = esp_timer_get_time() - press_start;
+        if (!gpio_get_level(PIN_WAKE_BUTTON) && held >= SW1_STATUS_US) {
+            status_hold = true;
+        } else {
+            setup_hold = true;
+        }
+    }
 
     int bat_mv = battery_read_mv();
     ESP_LOGI(TAG, "Boot (wake=%d, held=%lld ms, slot=%s) | Battery: %d mV (%d%%)",
@@ -381,6 +420,9 @@ void app_main(void)
     }
 
     /* 4. Setup / Push mode (2-5 s hold, cold boot/USB reset, or no saved slots yet) */
+    if (!connect_shown) {
+        show_connect_overlay();
+    }
     ESP_ERROR_CHECK(wifi_manager_start());
     remember_network();
 
