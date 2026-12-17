@@ -740,6 +740,59 @@
     }
     .sw1-guide strong { color: var(--text); font-weight: 650; }
     .sw1-guide .sep { opacity: 0.35; }
+    .dev-album {
+      border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px 12px; background: var(--surface-2);
+      display: grid; gap: 8px;
+    }
+    .dev-album-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .dev-album-title {
+      font-size: 0.8rem; font-weight: 700; display: flex; align-items: center; gap: 6px;
+    }
+    .dev-album-count {
+      font-size: 0.7rem; font-weight: 700; padding: 1px 7px; border-radius: 999px;
+      background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent);
+    }
+    .dev-album-hint { font-size: 0.72rem; color: var(--muted); line-height: 1.35; }
+    .dev-album-grid {
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
+    }
+    .dev-slot {
+      border: 1px solid var(--border); border-radius: 8px; padding: 5px;
+      background: var(--surface); display: grid; gap: 4px; cursor: pointer;
+      transition: border-color 140ms, box-shadow 140ms;
+    }
+    .dev-slot:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+    .dev-slot.is-target {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+    .dev-slot.is-active .dev-slot-idx { color: var(--accent); font-weight: 800; }
+    .dev-slot-top {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 0.66rem; color: var(--muted);
+    }
+    .dev-slot-live {
+      font-size: 0.58rem; font-weight: 800; padding: 0 4px; border-radius: 4px;
+      background: var(--accent); color: #fff;
+    }
+    .dev-slot-thumb {
+      aspect-ratio: 2 / 3; border-radius: 5px; overflow: hidden;
+      background: var(--surface-2); border: 1px dashed var(--border);
+      display: grid; place-items: center; font-size: 0.65rem; color: var(--muted);
+    }
+    .dev-slot.has-photo .dev-slot-thumb { border-style: solid; }
+    .dev-slot-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .dev-slot-name {
+      font-size: 0.64rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      color: var(--text); text-align: center;
+    }
+    .dev-slot-btns { display: grid; grid-template-columns: 1fr auto; gap: 3px; }
+    .dev-slot-btns button {
+      padding: 2px 4px; font-size: 0.62rem; min-height: 22px; border-radius: 5px;
+    }
   </style>
 </head>
 <body>
@@ -950,6 +1003,20 @@
                   </div>
                 </div>
               </details>
+
+              <div class="dev-album" id="deviceAlbum">
+                <div class="dev-album-head">
+                  <div class="dev-album-title">
+                    <span>On-Device Album</span>
+                    <span class="dev-album-count" id="devAlbumCount">0 / 5</span>
+                  </div>
+                  <button type="button" class="sm" id="btnRefreshAlbum" title="Read saved photos from display">Refresh</button>
+                </div>
+                <div class="dev-album-hint" id="devAlbumHint">
+                  Connect display to browse, switch, or delete stored photos. Double-click SW1 in Photo mode to cycle photos.
+                </div>
+                <div class="dev-album-grid" id="deviceAlbumGrid"></div>
+              </div>
             </div>
           </section>
 
@@ -1134,11 +1201,13 @@
         </div>
 
         <div class="sw1-guide">
-          <span><strong>SW1 Click:</strong> Photo → Badge → Calendar</span>
+          <span><strong>SW1 Click:</strong> Next mode</span>
+          <span class="sep">|</span>
+          <span><strong>Double-Click (Photo):</strong> Next photo</span>
           <span class="sep">|</span>
           <span><strong>Hold 2s:</strong> Setup / Sleep</span>
           <span class="sep">|</span>
-          <span><strong>Hold 5s:</strong> Device Status</span>
+          <span><strong>Hold 5s:</strong> Status</span>
         </div>
 
         <progress id="bleProgress" max="100" value="0" style="width:100%;height:8px;" hidden></progress>
@@ -2673,6 +2742,7 @@
         const msg = textDec.decode(e.target.value);
         if (bleNotifyWaiter) bleNotifyWaiter(msg);
       });
+      loadDevicePhotos().catch(() => {});
     }
 
     function bluetoothError(err) {
@@ -2712,10 +2782,134 @@
       });
       const labels = { photo: "Slot 1 · Photo", badge: "Slot 2 · Badge", calendar: "Slot 3 · Calendar" };
       const names = { photo: "Photo", badge: "Badge", calendar: "Calendar" };
-      if ($("slotBadge")) $("slotBadge").textContent = labels[slot];
-      if ($("btnSendBle")) $("btnSendBle").textContent = `Send to ${names[slot]} (BLE)`;
+      if ($("slotBadge")) {
+        $("slotBadge").textContent = slot === "photo" && selectedPhotoSlot !== "auto"
+          ? `Slot 1 · Photo #${Number(selectedPhotoSlot) + 1}` : labels[slot];
+      }
+      if ($("btnSendBle")) {
+        $("btnSendBle").textContent = slot === "photo" && selectedPhotoSlot !== "auto"
+          ? `Send to Photo #${Number(selectedPhotoSlot) + 1} (BLE)` : `Send to ${names[slot]} (BLE)`;
+      }
       if ($("btnBleSwitchSlot")) $("btnBleSwitchSlot").hidden = !(bleDevice?.gatt?.connected && !isExtra);
     }
+
+    // On-device 5-photo album management (BLE + localStorage thumbnails)
+    let deviceAlbum = { a: 0, n: 5, p: [] };
+    let selectedPhotoSlot = "auto";
+    const THUMB_KEY = "blu_eink_thumbs_v1";
+    function loadThumbCache() {
+      try { return JSON.parse(localStorage.getItem(THUMB_KEY) || "{}"); } catch { return {}; }
+    }
+    function saveThumbForCrc(crcHex, imgEl) {
+      if (!crcHex || !imgEl || !imgEl.naturalWidth) return;
+      try {
+        const t = document.createElement("canvas");
+        t.width = 96; t.height = 144;
+        const ctx = t.getContext("2d");
+        const sw = imgEl.naturalWidth, sh = imgEl.naturalHeight;
+        const scale = Math.max(t.width / sw, t.height / sh);
+        const dw = sw * scale, dh = sh * scale;
+        ctx.drawImage(imgEl, (t.width - dw) / 2, (t.height - dh) / 2, dw, dh);
+        const cache = loadThumbCache();
+        cache[crcHex] = t.toDataURL("image/jpeg", 0.72);
+        const keys = Object.keys(cache);
+        if (keys.length > 24) delete cache[keys[0]];
+        localStorage.setItem(THUMB_KEY, JSON.stringify(cache));
+      } catch {}
+    }
+    function crc32Hex(bytes) {
+      let crc = 0xFFFFFFFF;
+      for (let i = 0; i < bytes.length; i++) {
+        crc ^= bytes[i];
+        for (let b = 0; b < 8; b++) crc = (crc >>> 1) ^ (0xEDB88320 & -(crc & 1));
+      }
+      return ((crc ^ 0xFFFFFFFF) >>> 0).toString(16).padStart(8, "0");
+    }
+    function renderDeviceAlbum() {
+      const grid = $("deviceAlbumGrid");
+      if (!grid) return;
+      const byIdx = new Map((deviceAlbum.p || []).map((it) => [it.i, it]));
+      const count = byIdx.size;
+      const max = deviceAlbum.n || 5;
+      if ($("devAlbumCount")) $("devAlbumCount").textContent = `${count} / ${max}`;
+      if ($("devAlbumHint")) {
+        $("devAlbumHint").textContent = bleDevice?.gatt?.connected
+          ? (selectedPhotoSlot === "auto"
+              ? "Click a slot to target/overwrite it, or Send to auto-fill the next empty slot."
+              : `Target: Photo #${Number(selectedPhotoSlot) + 1} (click again for auto).`)
+          : "Connect display via Bluetooth to browse, switch, or delete photos on the device.";
+      }
+      const thumbs = loadThumbCache();
+      grid.replaceChildren();
+      for (let i = 0; i < max; i++) {
+        const it = byIdx.get(i);
+        const isActive = Boolean(it) && deviceAlbum.a === i;
+        const isTarget = selectedPhotoSlot === String(i);
+        const card = document.createElement("div");
+        card.className = "dev-slot" + (it ? " has-photo" : "") + (isActive ? " is-active" : "") + (isTarget ? " is-target" : "");
+        const thumbUrl = it?.c ? thumbs[it.c] : null;
+        card.innerHTML = `
+          <div class="dev-slot-top">
+            <span class="dev-slot-idx">#${i + 1}</span>
+            ${isActive ? '<span class="dev-slot-live">ON</span>' : ""}
+          </div>
+          <div class="dev-slot-thumb">${thumbUrl ? `<img src="${thumbUrl}" alt="" />` : (it ? (it.m === "6color" ? "6c" : it.m === "mono" ? "B&W" : "48c") : "+")}</div>
+          <div class="dev-slot-name"></div>
+          ${it ? `<div class="dev-slot-btns"><button type="button" data-pact="show">Show</button><button type="button" data-pact="del" title="Delete photo">✕</button></div>` : ""}
+        `;
+        card.querySelector(".dev-slot-name").textContent = it ? (it.t || `Photo ${i + 1}`) : "Empty";
+        card.addEventListener("click", async (e) => {
+          const btn = e.target.closest("button[data-pact]");
+          if (!btn) {
+            selectedPhotoSlot = selectedPhotoSlot === String(i) ? "auto" : String(i);
+            renderDeviceAlbum();
+            syncModeNavUI();
+            return;
+          }
+          e.stopPropagation();
+          const act = btn.dataset.pact;
+          if (act === "show") {
+            try {
+              await ensureBleConnected();
+              setToast(`Showing Photo #${i + 1}…`);
+              const doneP = waitForBleNotify((m) => m.startsWith("DONE:"), 90000);
+              await bleCtrlChr.writeValueWithResponse(textEnc.encode(`PHOTO_SHOW:${i}`));
+              await doneP;
+              deviceAlbum.a = i;
+              renderDeviceAlbum();
+              setToast(`Displaying Photo #${i + 1}.`, "ok");
+            } catch (err) { setToast(bluetoothError(err), "err"); }
+          } else if (act === "del") {
+            if (!confirm(`Delete Photo #${i + 1} (${it.t || "saved photo"}) from the display?`)) return;
+            try {
+              await ensureBleConnected();
+              const delP = waitForBleNotify((m) => m.startsWith("PHOTO_DEL_OK:"), 10000);
+              await bleCtrlChr.writeValueWithResponse(textEnc.encode(`PHOTO_DEL:${i}`));
+              await delP;
+              await loadDevicePhotos();
+              setToast(`Deleted Photo #${i + 1}.`, "ok");
+            } catch (err) { setToast(bluetoothError(err), "err"); }
+          }
+        });
+        grid.appendChild(card);
+      }
+    }
+    async function loadDevicePhotos() {
+      if (!bleDevice?.gatt?.connected || !bleCtrlChr) { renderDeviceAlbum(); return; }
+      const p = waitForBleNotify((m) => m.startsWith("PHOTOS:"), 6000);
+      await bleCtrlChr.writeValueWithResponse(textEnc.encode("PHOTOS"));
+      const msg = await p;
+      deviceAlbum = JSON.parse(msg.slice(7));
+      renderDeviceAlbum();
+    }
+    $("btnRefreshAlbum")?.addEventListener("click", async () => {
+      try {
+        await ensureBleConnected();
+        await loadDevicePhotos();
+        setToast(`Loaded ${(deviceAlbum.p || []).length} / ${deviceAlbum.n || 5} photos from display.`, "ok");
+      } catch (err) { setToast(bluetoothError(err), "err"); }
+    });
+    renderDeviceAlbum();
     document.querySelectorAll("[data-mode-nav]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const m = btn.dataset.modeNav;
@@ -2766,7 +2960,12 @@
         await ensureBleConnected();
 
         const readyP = waitForBleNotify((m) => m === "READY", 10000);
-        await bleCtrlChr.writeValueWithResponse(textEnc.encode(`START:${mode}:${bytes.length}:${slot}`));
+        let startCmd = `START:${mode}:${bytes.length}:${slot}`;
+        if (slot === "photo") {
+          const rawName = (currentFile?.name || "photo").replace(/[:\r\n]/g, " ").trim().slice(0, 28);
+          startCmd = `START:${mode}:${bytes.length}:photo:${selectedPhotoSlot}:${rawName}`;
+        }
+        await bleCtrlChr.writeValueWithResponse(textEnc.encode(startCmd));
         await readyP;
 
         prog.hidden = false;
@@ -2816,6 +3015,12 @@
             await calP;
             suffix = " Daily midnight auto-update enabled.";
           } catch { /* Older firmware ignores CAL: */ }
+        }
+        if (slot === "photo") {
+          saveThumbForCrc(crc32Hex(bytes), $("previewImg"));
+          selectedPhotoSlot = "auto";
+          syncModeNavUI();
+          loadDevicePhotos().catch(() => {});
         }
         setToast(`Saved to ${slot} slot in ${sec}s.${suffix}`, "ok");
       } catch (err) {

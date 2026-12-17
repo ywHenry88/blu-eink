@@ -38,6 +38,7 @@ static void set_cors_headers(httpd_req_t *req)
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
     httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", "Content-Type");
+    httpd_resp_set_hdr(req, "Access-Control-Expose-Headers", "X-Eink-Mode");
 }
 
 static esp_err_t options_handler(httpd_req_t *req)
@@ -82,14 +83,19 @@ static esp_err_t display_post_handler(httpd_req_t *req)
     touch_activity();
     set_cors_headers(req);
 
-    char query[128] = { 0 };
+    char query[192] = { 0 };
     char mode[16]   = "qual";
     char slot_s[16] = "photo";
+    char idx_s[16]  = "auto";
+    char name_s[32] = { 0 };
     if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
         httpd_query_key_value(query, "mode", mode, sizeof(mode));
         httpd_query_key_value(query, "slot", slot_s, sizeof(slot_s));
+        httpd_query_key_value(query, "idx",  idx_s,  sizeof(idx_s));
+        httpd_query_key_value(query, "name", name_s, sizeof(name_s));
     }
     display_slot_t slot = slot_from_name(slot_s);
+    int photo_idx = strcmp(idx_s, "auto") == 0 ? -1 : atoi(idx_s);
 
     size_t expected_len = 0;
     if (strcmp(mode, "qual") == 0 || strcmp(mode, "fast") == 0) {
@@ -154,7 +160,11 @@ static esp_err_t display_post_handler(httpd_req_t *req)
     } else if (strcmp(mode, "mono") == 0) {
         hal_epd_display_mono(buf);
     }
-    slot_save(slot, mode, buf, expected_len);
+    if (slot == SLOT_PHOTO) {
+        photo_save(photo_idx, mode, name_s, buf, expected_len);
+    } else {
+        slot_save(slot, mode, buf, expected_len);
+    }
     hal_epd_unlock();
 
     heap_caps_free(buf);
@@ -316,6 +326,78 @@ static esp_err_t config_post_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
+static esp_err_t photos_get_handler(httpd_req_t *req)
+{
+    touch_activity();
+    set_cors_headers(req);
+    char json[512];
+    photo_list_json(json, sizeof(json));
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, json);
+}
+
+static esp_err_t photo_get_handler(httpd_req_t *req)
+{
+    touch_activity();
+    set_cors_headers(req);
+    char query[64] = { 0 }, idx_s[16] = "0";
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
+        httpd_query_key_value(query, "i", idx_s, sizeof(idx_s));
+    }
+    int idx = atoi(idx_s);
+    char mode[16] = { 0 };
+    uint8_t *buf = NULL;
+    size_t len = 0;
+    if (!photo_read_raw(idx, mode, sizeof(mode), &buf, &len)) {
+        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Photo slot empty");
+        return ESP_FAIL;
+    }
+    httpd_resp_set_type(req, "application/octet-stream");
+    httpd_resp_set_hdr(req, "X-Eink-Mode", mode);
+    esp_err_t err = httpd_resp_send(req, (const char *)buf, len);
+    heap_caps_free(buf);
+    return err;
+}
+
+static esp_err_t photo_show_post_handler(httpd_req_t *req)
+{
+    touch_activity();
+    set_cors_headers(req);
+    char query[64] = { 0 }, idx_s[16] = "0";
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
+        httpd_query_key_value(query, "i", idx_s, sizeof(idx_s));
+    }
+    int idx = atoi(idx_s);
+    if (!photo_has(idx)) {
+        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Photo slot empty");
+        return ESP_FAIL;
+    }
+    if (!hal_epd_lock(true)) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Display busy");
+        return ESP_FAIL;
+    }
+    todo_stop();
+    wifi_pull_invalidate_frame();
+    bool ok = photo_display(idx);
+    hal_epd_unlock();
+    touch_activity();
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, ok ? "{\"ok\":true}" : "{\"ok\":false}");
+}
+
+static esp_err_t photo_delete_post_handler(httpd_req_t *req)
+{
+    touch_activity();
+    set_cors_headers(req);
+    char query[64] = { 0 }, idx_s[16] = "0";
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
+        httpd_query_key_value(query, "i", idx_s, sizeof(idx_s));
+    }
+    bool ok = photo_delete(atoi(idx_s));
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, ok ? "{\"ok\":true}" : "{\"ok\":false}");
+}
+
 static esp_err_t root_get_handler(httpd_req_t *req)
 {
     touch_activity();
@@ -361,7 +443,7 @@ esp_err_t eink_http_server_start(const eink_http_callbacks_t *cbs)
     config.stack_size = 8192;
     config.recv_wait_timeout = 30;
     config.send_wait_timeout = 30;
-    config.max_uri_handlers = 10;
+    config.max_uri_handlers = 14;
 
     httpd_handle_t server = NULL;
     esp_err_t err = httpd_start(&server, &config);
@@ -371,14 +453,18 @@ esp_err_t eink_http_server_start(const eink_http_callbacks_t *cbs)
     }
 
     const httpd_uri_t uris[] = {
-        { .uri = "/",        .method = HTTP_GET,     .handler = root_get_handler },
-        { .uri = "/status",  .method = HTTP_GET,     .handler = status_get_handler },
-        { .uri = "/display", .method = HTTP_POST,    .handler = display_post_handler },
-        { .uri = "/clear",    .method = HTTP_POST,    .handler = clear_post_handler },
-        { .uri = "/sleep",    .method = HTTP_POST,    .handler = sleep_post_handler },
-        { .uri = "/calendar", .method = HTTP_POST,    .handler = calendar_post_handler },
-        { .uri = "/config",   .method = HTTP_POST,    .handler = config_post_handler },
-        { .uri = "/*",       .method = HTTP_OPTIONS, .handler = options_handler },
+        { .uri = "/",             .method = HTTP_GET,     .handler = root_get_handler },
+        { .uri = "/status",       .method = HTTP_GET,     .handler = status_get_handler },
+        { .uri = "/photos",       .method = HTTP_GET,     .handler = photos_get_handler },
+        { .uri = "/photo",        .method = HTTP_GET,     .handler = photo_get_handler },
+        { .uri = "/photo/show",   .method = HTTP_POST,    .handler = photo_show_post_handler },
+        { .uri = "/photo/delete", .method = HTTP_POST,    .handler = photo_delete_post_handler },
+        { .uri = "/display",      .method = HTTP_POST,    .handler = display_post_handler },
+        { .uri = "/clear",        .method = HTTP_POST,    .handler = clear_post_handler },
+        { .uri = "/sleep",        .method = HTTP_POST,    .handler = sleep_post_handler },
+        { .uri = "/calendar",     .method = HTTP_POST,    .handler = calendar_post_handler },
+        { .uri = "/config",       .method = HTTP_POST,    .handler = config_post_handler },
+        { .uri = "/*",            .method = HTTP_OPTIONS, .handler = options_handler },
     };
 
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {

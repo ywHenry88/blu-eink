@@ -234,6 +234,23 @@ static int64_t measure_hold(bool button_wake)
     return held;
 }
 
+static bool wait_second_click(void)
+{
+    /* First press already released; wait up to SW1_DBLCLICK_US for a second press. */
+    int64_t deadline = esp_timer_get_time() + SW1_DBLCLICK_US;
+    while (esp_timer_get_time() < deadline) {
+        if (!gpio_get_level(PIN_WAKE_BUTTON)) {
+            vTaskDelay(pdMS_TO_TICKS(25));
+            if (!gpio_get_level(PIN_WAKE_BUTTON)) {
+                wait_button_release(1500);
+                return true;
+            }
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    return false;
+}
+
 static bool has_any_saved_slot(void)
 {
     return slot_has(SLOT_PHOTO) || slot_has(SLOT_BADGE) || slot_has(SLOT_CALENDAR);
@@ -293,9 +310,27 @@ void app_main(void)
         enter_deep_sleep(sleep_for_active_slot(0));
     }
 
-    /* 2. Short SW1 click from deep sleep: return from Status OR cycle Photo -> Badge -> Calendar */
+    /* 2. Short SW1 click from deep sleep:
+     *    - Double-click in Photo mode (when >1 photo saved): cycle to next photo
+     *    - Single-click: return from Status OR cycle Photo -> Badge -> Calendar */
     if (wake_cause == ESP_SLEEP_WAKEUP_EXT0 && !setup_hold && has_any_saved_slot()) {
         display_slot_t current = slot_get_active();
+        bool double_click = false;
+        if (!slot_is_status_shown() && current == SLOT_PHOTO && photo_count() > 1) {
+            double_click = wait_second_click();
+        }
+
+        if (double_click) {
+            int cur_p = photo_get_active();
+            int nxt_p = photo_next(cur_p);
+            ESP_LOGI(TAG, "SW1 double-click in photo: %d -> %d", cur_p, nxt_p);
+            if (hal_epd_lock(true)) {
+                photo_display(nxt_p);
+                hal_epd_unlock();
+            }
+            enter_deep_sleep(sleep_for_active_slot(0));
+        }
+
         display_slot_t target = slot_is_status_shown() ? current : slot_next(current);
         ESP_LOGI(TAG, "SW1 click: %s -> %s",
                  slot_is_status_shown() ? "status" : slot_name(current),
@@ -387,6 +422,23 @@ void app_main(void)
         } else if (action == SW1_HOLD) {
             ESP_LOGI(TAG, "SW1 hold in setup: entering deep sleep");
             enter_deep_sleep(sleep_for_active_slot(0));
+        } else if (action == SW1_DOUBLE_TAP) {
+            if (!slot_is_status_shown() && slot_get_active() == SLOT_PHOTO && photo_count() > 1) {
+                if (!hal_epd_lock(false)) {
+                    ESP_LOGW(TAG, "SW1 double-tap ignored while display refresh is in progress");
+                } else {
+                    int nxt = photo_next(photo_get_active());
+                    ESP_LOGI(TAG, "SW1 double-tap in setup: photo -> %d", nxt);
+                    photo_display(nxt);
+                    hal_epd_unlock();
+                }
+            } else if (has_any_saved_slot() && hal_epd_lock(false)) {
+                display_slot_t current = slot_get_active();
+                display_slot_t target = slot_is_status_shown() ? current : slot_next(current);
+                slot_display(target, wifi_manager_is_connected());
+                hal_epd_unlock();
+            }
+            on_activity();
         } else if (action == SW1_TAP) {
             if (todo_visible() && task_action(button.duration) == TASK_HOLD) {
                 if (hal_epd_lock(false)) {

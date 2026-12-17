@@ -66,9 +66,11 @@ static bool     s_notify_enabled = false;
 static uint8_t *s_rx_buf      = NULL;
 static size_t   s_rx_expected = 0;
 static size_t   s_rx_received = 0;
-static char     s_rx_mode[16] = "qual";
-static display_slot_t s_rx_slot = SLOT_PHOTO;
-static volatile bool s_refresh_busy = false;
+static char           s_rx_mode[16]  = "qual";
+static display_slot_t s_rx_slot      = SLOT_PHOTO;
+static int            s_rx_photo_idx = -1;
+static char           s_rx_name[32]  = { 0 };
+static volatile bool  s_refresh_busy = false;
 
 static void touch_activity(void)
 {
@@ -92,9 +94,12 @@ typedef struct {
     uint8_t       *buf;
     size_t         len;
     char           mode[16];
+    char           name[32];
     display_slot_t slot;
+    int            photo_idx;
     bool           is_clear;
     bool           is_switch;
+    bool           is_photo_show;
 } ble_epd_job_t;
 
 static void ble_epd_worker(void *arg)
@@ -114,25 +119,30 @@ static void ble_epd_worker(void *arg)
     todo_stop();
     wifi_pull_invalidate_frame();
     ble_notify_str("REFRESHING");
-    if (job->is_switch) {
+    if (job->is_photo_show) {
+        photo_display(job->photo_idx);
+    } else if (job->is_switch) {
         slot_display(job->slot, wifi_manager_is_connected());
     } else if (job->is_clear) {
         hal_epd_display_init();
         hal_epd_display_white();
         slot_clear(slot_get_active());
-    } else if (strcmp(job->mode, "qual") == 0) {
-        hal_epd_display_pic48_mode(job->buf, 1);
-        slot_save(job->slot, job->mode, job->buf, job->len);
-    } else if (strcmp(job->mode, "fast") == 0) {
-        hal_epd_display_pic48_mode(job->buf, 0);
-        slot_save(job->slot, job->mode, job->buf, job->len);
-    } else if (strcmp(job->mode, "6color") == 0) {
-        hal_epd_display_init();
-        hal_epd_display_raw4bpp(job->buf);
-        slot_save(job->slot, job->mode, job->buf, job->len);
-    } else if (strcmp(job->mode, "mono") == 0) {
-        hal_epd_display_mono(job->buf);
-        slot_save(job->slot, job->mode, job->buf, job->len);
+    } else {
+        if (strcmp(job->mode, "qual") == 0) {
+            hal_epd_display_pic48_mode(job->buf, 1);
+        } else if (strcmp(job->mode, "fast") == 0) {
+            hal_epd_display_pic48_mode(job->buf, 0);
+        } else if (strcmp(job->mode, "6color") == 0) {
+            hal_epd_display_init();
+            hal_epd_display_raw4bpp(job->buf);
+        } else if (strcmp(job->mode, "mono") == 0) {
+            hal_epd_display_mono(job->buf);
+        }
+        if (job->slot == SLOT_PHOTO) {
+            photo_save(job->photo_idx, job->mode, job->name, job->buf, job->len);
+        } else {
+            slot_save(job->slot, job->mode, job->buf, job->len);
+        }
     }
 
     hal_epd_unlock();
@@ -160,8 +170,9 @@ static void build_status_json(char *out, size_t len)
     char ip[20];
     wifi_manager_get_ip(ip, sizeof(ip));
     snprintf(out, len,
-             "{\"model\":\"GDEH037E01\",\"bat_mv\":%d,\"bat_pct\":%d,\"rssi\":%d,\"ip\":\"%s\",\"slot\":\"%s\"}",
-             bat_mv, bat_pct, rssi, ip, slot_name(slot_get_active()));
+             "{\"model\":\"GDEH037E01\",\"bat_mv\":%d,\"bat_pct\":%d,\"rssi\":%d,\"ip\":\"%s\",\"slot\":\"%s\",\"photo\":%d,\"photos\":%d}",
+             bat_mv, bat_pct, rssi, ip, slot_name(slot_get_active()),
+             photo_get_active(), photo_count());
 }
 
 static void handle_ctrl_command(const char *cmd)
@@ -174,10 +185,13 @@ static void handle_ctrl_command(const char *cmd)
             ble_notify_str("ERR:BUSY");
             return;
         }
-        char mode[16] = { 0 };
+        char mode[16]     = { 0 };
         char slot_str[16] = "photo";
+        char idx_str[16]  = "auto";
+        char name_str[32] = { 0 };
         unsigned long total = 0;
-        int parsed = sscanf(cmd + 6, "%15[^:]:%lu:%15s", mode, &total, slot_str);
+        int parsed = sscanf(cmd + 6, "%15[^:]:%lu:%15[^:]:%15[^:]:%31[^\n]",
+                            mode, &total, slot_str, idx_str, name_str);
         if (parsed < 2) {
             ble_notify_str("ERR:BAD_START");
             return;
@@ -207,6 +221,8 @@ static void handle_ctrl_command(const char *cmd)
         s_rx_received = 0;
         strlcpy(s_rx_mode, mode, sizeof(s_rx_mode));
         s_rx_slot = slot_from_name(slot_str);
+        s_rx_photo_idx = (parsed >= 4 && strcmp(idx_str, "auto") != 0) ? atoi(idx_str) : -1;
+        strlcpy(s_rx_name, parsed >= 5 ? name_str : "", sizeof(s_rx_name));
         ble_notify_str("READY");
     } else if (strcmp(cmd, "COMMIT") == 0) {
         if (s_refresh_busy) {
@@ -229,7 +245,9 @@ static void handle_ctrl_command(const char *cmd)
         job->buf = s_rx_buf;
         job->len = s_rx_expected;
         job->slot = s_rx_slot;
+        job->photo_idx = s_rx_photo_idx;
         strlcpy(job->mode, s_rx_mode, sizeof(job->mode));
+        strlcpy(job->name, s_rx_name, sizeof(job->name));
         job->is_clear = false;
         s_rx_buf = NULL;
         s_rx_expected = 0;
@@ -266,6 +284,47 @@ static void handle_ctrl_command(const char *cmd)
         ble_notify_str("SLEEPING");
         if (s_cbs.on_sleep_request) {
             s_cbs.on_sleep_request();
+        }
+    } else if (strcmp(cmd, "PHOTOS") == 0) {
+        char resp[460];
+        memcpy(resp, "PHOTOS:", 7);
+        photo_list_json(resp + 7, sizeof(resp) - 7);
+        ble_notify_str(resp);
+    } else if (strncmp(cmd, "PHOTO_SHOW:", 11) == 0) {
+        if (s_refresh_busy) {
+            ble_notify_str("ERR:BUSY");
+            return;
+        }
+        int idx = atoi(cmd + 11);
+        if (!photo_has(idx)) {
+            ble_notify_str("ERR:EMPTY_PHOTO");
+            return;
+        }
+        ble_epd_job_t *job = (ble_epd_job_t *)calloc(1, sizeof(ble_epd_job_t));
+        if (!job) {
+            ble_notify_str("ERR:NO_MEM");
+            return;
+        }
+        job->photo_idx = idx;
+        job->is_photo_show = true;
+        s_refresh_busy = true;
+        if (xTaskCreate(ble_epd_worker, "ble_epd", 6144, job, 5, NULL) != pdPASS) {
+            s_refresh_busy = false;
+            free(job);
+            ble_notify_str("ERR:NO_MEM");
+        }
+    } else if (strncmp(cmd, "PHOTO_DEL:", 10) == 0) {
+        if (s_refresh_busy) {
+            ble_notify_str("ERR:BUSY");
+            return;
+        }
+        int idx = atoi(cmd + 10);
+        if (photo_delete(idx)) {
+            char resp[32];
+            snprintf(resp, sizeof(resp), "PHOTO_DEL_OK:%d", idx);
+            ble_notify_str(resp);
+        } else {
+            ble_notify_str("ERR:BAD_PHOTO");
         }
     } else if (strncmp(cmd, "SLOT:", 5) == 0) {
         if (s_refresh_busy) {
