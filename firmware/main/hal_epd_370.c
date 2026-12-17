@@ -37,6 +37,7 @@
 
 #include "sys_log.h"
 #include "hal_epd_370_waveform.h"
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 
@@ -64,9 +65,9 @@
 #define EPD_MONO_BYTES                (EPD_WIDTH * EPD_HEIGHT / 8)  // 43200
 
 // BUSY 等待超时（ms）
-#define BUSY_TIMEOUT_INIT_MS          (15000)
-#define BUSY_TIMEOUT_POWER_MS         (60000)
-#define BUSY_TIMEOUT_REFRESH_MS       (120000)
+#define BUSY_TIMEOUT_INIT_MS          (5000)
+#define BUSY_TIMEOUT_POWER_MS         (15000)
+#define BUSY_TIMEOUT_REFRESH_MS       (45000)
 #define BUSY_TIMEOUT_POLARITY_MS      (3000)
 
 #define FILM_HEADER_SIZE              (32)
@@ -116,7 +117,8 @@ static SemaphoreHandle_t display_mutex;
 
 bool hal_epd_lock(bool wait)
 {
-    return xSemaphoreTake(display_mutex, wait ? portMAX_DELAY : 0) == pdTRUE;
+    if (!display_mutex) return false;
+    return xSemaphoreTake(display_mutex, wait ? pdMS_TO_TICKS(65000) : 0) == pdTRUE;
 }
 
 void hal_epd_unlock(void)
@@ -126,6 +128,8 @@ void hal_epd_unlock(void)
 static bool m_busy_active_low = true;   // JD7601 BUSY 低电平表示忙（极性自适应）
 static bool m_ignore_busy = false;      // BUSY 极性检测失败后忽略等待
 static uint8_t m_spectra_state = 0;     // 48色状态机：0 native/qual, 1 clear, 2 mono, 3 fast-color
+static RTC_DATA_ATTR bool s_epd_sleeping = false; // 跨深睡记录面板是否已进入 DSLP
+static bool m_epd_awake = false;        // 本次启动是否通过复位唤醒过 EPD
 static bool m_mono_inited = false;      // 黑白快刷会话是否已初始化（跨调用保持上一帧）
 static uint8_t m_mono_prev[EPD_MONO_BYTES];  // 黑白快刷上一帧（bit-reversed 存储）
 
@@ -276,6 +280,8 @@ static void epd_try_fix_busy_polarity(void)
 
 static void reset(void)
 {
+    s_epd_sleeping = false;
+    m_epd_awake = true;
     EPD_W21_RST_0;
     vTaskDelay(20 / portTICK_PERIOD_MS);
     EPD_W21_RST_1;
@@ -369,6 +375,8 @@ static void epd_spectra_wave(const uint8_t *lut)
 
 static void epd_spectra_init(void)
 {
+    s_epd_sleeping = false;
+    m_epd_awake = true;
     // tickey 恢复的复位序列（双脉冲），BUSY 极性沿用默认（低电平忙）
     EPD_W21_RST_0; vTaskDelay(20 / portTICK_PERIOD_MS);
     EPD_W21_RST_1; vTaskDelay(10 / portTICK_PERIOD_MS);
@@ -575,6 +583,12 @@ void hal_epd_init(void)
     io_conf.pull_up_en = GPIO_PULLUP_DISABLE;
     gpio_config(&io_conf);
 
+    // Pre-set high output levels before enabling outputs so RST never glitches LOW
+    // and wakes or holds an already-sleeping JD7601 in reset.
+    EPD_W21_RST_1;
+    EPD_W21_CS_1;
+    EPD_W21_DC_1;
+
     // RST, DC, CS: output
     io_conf.intr_type = GPIO_INTR_DISABLE;
     io_conf.mode = GPIO_MODE_OUTPUT;
@@ -584,9 +598,8 @@ void hal_epd_init(void)
     io_conf.pull_up_en = GPIO_PULLUP_DISABLE;
     gpio_config(&io_conf);
 
-    // Initial control pin states
-    EPD_W21_CS_1;
-    EPD_W21_DC_1;
+    m_epd_awake = false;
+    m_mono_inited = false;
 
     // Init hardware SPI (half-duplex, SCK + SDIN controlled by peripheral)
     spi_init();
@@ -596,6 +609,10 @@ void hal_epd_init(void)
 
 void hal_epd_display_init(void)
 {
+    m_mono_inited = false;
+    m_spectra_state = 0;
+    m_ignore_busy = false;
+    m_busy_active_low = true;
     reset();
     epd_try_fix_busy_polarity();
 
@@ -742,10 +759,29 @@ int32_t hal_epd_partial_update(uint8_t panel, uint16_t x_start, uint16_t y_start
 
 void hal_epd_sleep(void)
 {
+    if (s_epd_sleeping)
+    {
+        m_mono_inited = false;
+        sys_logi(EPD_TAG, "EPD already asleep, skipping DSLP");
+        return;
+    }
+
+    if (!m_epd_awake && gpio_get_level(EPD_BUSY_PIN) == 0)
+    {
+        /* SW2 resets ESP32 without cutting 3V3 to JD7601, so BUSY stays LOW in DSLP. */
+        s_epd_sleeping = true;
+        m_mono_inited = false;
+        sys_logi(EPD_TAG, "EPD already in DSLP (BUSY=0), skipping wait");
+        return;
+    }
+
     epd_wait_busy(BUSY_TIMEOUT_INIT_MS);
     EPD_W21_WriteCMD(DSLP);  // 0x07
     EPD_W21_WriteDATA(0xA5);
+    vTaskDelay(100 / portTICK_PERIOD_MS);
 
+    s_epd_sleeping = true;
+    m_epd_awake = false;
     m_mono_inited = false;   // 睡眠后需重新初始化 spectra
 
     sys_logi(EPD_TAG, "EPD sleep");

@@ -1,5 +1,6 @@
 #include "calendar_sync.h"
 #include "todo.h"
+#include "slot_store.h"
 #include <stdio.h>
 #include <time.h>
 #include <stdbool.h>
@@ -36,15 +37,13 @@ static volatile int64_t  s_last_activity_us = 0;
 static volatile bool     s_sleep_requested  = false;
 static uint32_t          s_sleep_timeout_s  = CONFIG_EINK_IDLE_SLEEP_SEC;
 
-static void on_activity(void)
-{
-    s_last_activity_us = esp_timer_get_time();
-}
+static RTC_DATA_ATTR status_info_t status;
+static RTC_DATA_ATTR bool schedule_known;
+static RTC_DATA_ATTR int64_t wake_at;
+static RTC_DATA_ATTR uint8_t s_pull_fails;
 
-static void on_sleep_request(void)
-{
-    s_sleep_requested = true;
-}
+static void on_activity(void)      { s_last_activity_us = esp_timer_get_time(); }
+static void on_sleep_request(void) { s_sleep_requested = true; }
 
 static void on_set_sleep_timeout(uint32_t timeout_sec)
 {
@@ -72,19 +71,12 @@ static void load_sleep_timeout(void)
 
 static void ext_flash_deep_power_down(void)
 {
-    /*
-     * W25Q64 (U5) is wired directly to the always-on 3V3 rail (no load switch).
-     * Send SPI command 0xB9 (Deep Power-Down) via bit-banged SPI so it drops to ~1 uA,
-     * then hold CS (GPIO17) HIGH across ESP32-S3 deep sleep.
-     */
+    /* W25Q64 (U5) is on always-on 3V3: send 0xB9 Deep Power-Down and hold CS HIGH */
     gpio_hold_dis(PIN_FLASH_CS);
 
     gpio_config_t out_cfg = {
         .pin_bit_mask = (1ULL << PIN_FLASH_SCLK) | (1ULL << PIN_FLASH_MOSI) | (1ULL << PIN_FLASH_CS),
         .mode = GPIO_MODE_OUTPUT,
-        .pull_up_en = GPIO_PULLUP_DISABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE,
     };
     gpio_config(&out_cfg);
 
@@ -93,7 +85,6 @@ static void ext_flash_deep_power_down(void)
     gpio_set_level(PIN_FLASH_MOSI, 0);
     esp_rom_delay_us(5);
 
-    /* Clock out 0xB9 MSB-first (SPI Mode 0) */
     gpio_set_level(PIN_FLASH_CS, 0);
     esp_rom_delay_us(2);
     uint8_t cmd = 0xB9;
@@ -106,15 +97,11 @@ static void ext_flash_deep_power_down(void)
     }
     esp_rom_delay_us(2);
     gpio_set_level(PIN_FLASH_CS, 1);
-    esp_rom_delay_us(10); /* tDP max 3 us */
+    esp_rom_delay_us(10);
 
-    /* Release SCLK/MOSI/MISO as Hi-Z inputs; keep CS held HIGH during deep sleep */
     gpio_config_t in_cfg = {
         .pin_bit_mask = (1ULL << PIN_FLASH_SCLK) | (1ULL << PIN_FLASH_MOSI) | (1ULL << PIN_FLASH_MISO),
         .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_DISABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE,
     };
     gpio_config(&in_cfg);
 
@@ -122,32 +109,53 @@ static void ext_flash_deep_power_down(void)
     gpio_deep_sleep_hold_en();
 }
 
+static void wait_button_release(uint32_t max_ms)
+{
+    int64_t deadline = esp_timer_get_time() + (int64_t)max_ms * 1000;
+    while (!gpio_get_level(PIN_WAKE_BUTTON) && esp_timer_get_time() < deadline) {
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+}
+
 static void enter_deep_sleep(uint32_t timer_sec)
 {
     if (timer_sec > 0) {
-        ESP_LOGI(TAG, "Entering deep sleep for %lu s (or press GPIO0 to wake now)...",
+        ESP_LOGI(TAG, "Entering deep sleep for %lu s (or press SW1 to wake)...",
                  (unsigned long)timer_sec);
         esp_sleep_enable_timer_wakeup((uint64_t)timer_sec * 1000000ULL);
     } else {
-        ESP_LOGI(TAG, "Entering deep sleep (press GPIO0 to wake)...");
+        ESP_LOGI(TAG, "Entering deep sleep (press SW1 to wake)...");
     }
 
+    /* Wait for any active EPD refresh to finish before tearing down BLE/Wi-Fi/SPI. */
+    bool locked = hal_epd_lock(true);
+    eink_ble_stop();
+    wifi_manager_stop();
     hal_epd_sleep();
-    vTaskDelay(pdMS_TO_TICKS(100));
     hal_epd_deinit();
+    if (locked) hal_epd_unlock();
     ext_flash_deep_power_down();
 
-    eink_ble_stop();
-    esp_wifi_stop();
-
-    /* Wake on GPIO0 low (boot/wake button) */
-    esp_sleep_enable_ext0_wakeup(PIN_WAKE_BUTTON, 0);
+    /* Ensure SW1 is released before arming active-low EXT0 wakeup. */
+    wait_button_release(5000);
+    if (gpio_get_level(PIN_WAKE_BUTTON)) {
+        esp_sleep_enable_ext0_wakeup(PIN_WAKE_BUTTON, 0);
+    } else {
+        ESP_LOGW(TAG, "SW1 stuck LOW after 5 s; skipping EXT0 wakeup");
+        if (timer_sec == 0) esp_sleep_enable_timer_wakeup(60ULL * 1000000ULL);
+    }
     esp_deep_sleep_start();
 }
 
-static RTC_DATA_ATTR status_info_t status;
-static RTC_DATA_ATTR bool schedule_known;
-static RTC_DATA_ATTR int64_t wake_at;
+static uint32_t backoff_retry_sec(uint32_t normal_interval_s)
+{
+    static const uint32_t steps[] = { 300, 900, 1800, 3600 };
+    uint32_t base = steps[s_pull_fails < 4 ? s_pull_fails : 3];
+    if (s_pull_fails < 4) s_pull_fails++;
+    if (normal_interval_s > 0 && normal_interval_s < base) return normal_interval_s;
+    if (s_pull_fails >= 4 && normal_interval_s > base) return normal_interval_s;
+    return base;
+}
 
 static void remember_schedule(uint32_t seconds)
 {
@@ -156,33 +164,24 @@ static void remember_schedule(uint32_t seconds)
     wake_at = seconds ? (int64_t)time(NULL) + seconds : 0;
 }
 
-static void schedule_after_pull(uint32_t seconds, int64_t started_us)
+static uint32_t sleep_for_active_slot(uint32_t retry_s)
 {
-    if (calendar_active()) {
-        uint32_t until = calendar_until_midnight(time(NULL));
-        // A frame fetched just before midnight may finish refreshing on the next date.
-        remember_schedule(seconds <= 30 && until > 86300 ? 1 : until);
-    } else {
-        remember_schedule(seconds);
-        if (wake_at) wake_at -= (esp_timer_get_time()-started_us)/1000000;
+    display_slot_t active = slot_get_active();
+    if (active == SLOT_CALENDAR && calendar_active()) {
+        time_t now = time(NULL);
+        uint32_t sec = now >= 1735689600 ? calendar_until_midnight(now) + 5 : 3600;
+        remember_schedule(sec);
+        return sec;
     }
-}
-
-static void fallback_calendar(void)
-{
-    if (calendar_offline(wifi_manager_is_connected())) {
-        remember_schedule(calendar_until_midnight(time(NULL)));
-    } else {
-        remember_schedule(3600);
+    if (active == SLOT_PHOTO && status.pull) {
+        if (retry_s > 0) return retry_s;
+        if (!status.interval) return 0;
+        int64_t rem = wake_at - (int64_t)time(NULL);
+        if (rem <= 0) return status.interval;
+        return rem > status.interval ? status.interval : (uint32_t)rem;
     }
-}
-
-static uint32_t remaining_sleep(void)
-{
-    if (!status.pull || !status.interval) return 0;
-    int64_t remaining = wake_at - (int64_t)time(NULL);
-    if (remaining <= 0) return 1;
-    return remaining > status.interval ? status.interval : (uint32_t)remaining;
+    /* Badge mode (or manual Photo without pull URL): sleep indefinitely until SW1 */
+    return 0;
 }
 
 static void remember_network(void)
@@ -202,7 +201,10 @@ static bool show_status(bool setup)
         hal_epd_unlock();
         return false;
     }
+    char pull_tmp[8];
     status.setup = setup;
+    status.pull = (slot_get_active() == SLOT_PHOTO && wifi_pull_get_url(pull_tmp, sizeof(pull_tmp)));
+    status.calendar = (slot_get_active() == SLOT_CALENDAR && calendar_active());
     status.mv = battery_read_mv();
     status.percent = battery_mv_to_pct(status.mv);
     strlcpy(status.studio, wifi_pull_last_studio(), sizeof(status.studio));
@@ -210,17 +212,19 @@ static bool show_status(bool setup)
     status_render(pixels, &status);
     hal_epd_display_init();
     hal_epd_display_raw4bpp(pixels);
+    slot_set_status_shown(true);
+    calendar_invalidate();
     wifi_pull_invalidate_frame();
     heap_caps_free(pixels);
     hal_epd_unlock();
-    ESP_LOGI(TAG, "Status displayed (%d mV, %d%%)", status.mv, status.percent);
+    ESP_LOGI(TAG, "Status displayed (%d mV, %d%%, slot=%s)",
+             status.mv, status.percent, slot_name(slot_get_active()));
     return true;
 }
 
 static int64_t measure_hold(bool button_wake)
 {
     if (gpio_get_level(PIN_WAKE_BUTTON)) return 0;
-    // EXT0 starts the clock before app_main runs. Include startup time in the gesture.
     int64_t start = button_wake ? 0 : esp_timer_get_time();
     int64_t held = 0;
     while (!gpio_get_level(PIN_WAKE_BUTTON) && held < SW1_STATUS_US) {
@@ -228,6 +232,11 @@ static int64_t measure_hold(bool button_wake)
         held = esp_timer_get_time() - start;
     }
     return held;
+}
+
+static bool has_any_saved_slot(void)
+{
+    return slot_has(SLOT_PHOTO) || slot_has(SLOT_BADGE) || slot_has(SLOT_CALENDAR);
 }
 
 void app_main(void)
@@ -240,95 +249,108 @@ void app_main(void)
 
     load_sleep_timeout();
 
-    /* Configure GPIO0 wake button as input with pull-up */
+    rtc_gpio_deinit(PIN_WAKE_BUTTON);
     gpio_config_t btn_cfg = {
         .pin_bit_mask = (1ULL << PIN_WAKE_BUTTON),
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_ENABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE,
     };
     gpio_config(&btn_cfg);
 
     esp_sleep_wakeup_cause_t wake_cause = esp_sleep_get_wakeup_cause();
-    if (wake_cause == ESP_SLEEP_WAKEUP_EXT0) {
-        rtc_gpio_deinit(PIN_WAKE_BUTTON);
-        gpio_config(&btn_cfg);
-    }
     int64_t held = measure_hold(wake_cause == ESP_SLEEP_WAKEUP_EXT0);
-    bool setup_hold = held >= SW1_SETUP_US;
+    bool setup_hold = held >= SW1_SETUP_US && held < SW1_STATUS_US;
+    bool status_hold = held >= SW1_STATUS_US;
 
     battery_init();
     hal_epd_init();
 
     int bat_mv = battery_read_mv();
-    ESP_LOGI(TAG, "Boot (wake=%d, setup_hold=%d) | Battery: %d mV (%d%%)",
-             (int)wake_cause, setup_hold ? 1 : 0, bat_mv, battery_mv_to_pct(bat_mv));
+    ESP_LOGI(TAG, "Boot (wake=%d, held=%lld ms, slot=%s) | Battery: %d mV (%d%%)",
+             (int)wake_cause, (long long)(held / 1000), slot_name(slot_get_active()),
+             bat_mv, battery_mv_to_pct(bat_mv));
 
     char pull_url[192] = { 0 };
     bool has_pull_url = wifi_pull_get_url(pull_url, sizeof(pull_url));
     uint32_t retry_s = 0;
     status.pull = has_pull_url;
+    status.calendar = (slot_get_active() == SLOT_CALENDAR && calendar_active());
     if (!schedule_known) remember_schedule(wifi_pull_get_interval());
-    if (wake_cause==ESP_SLEEP_WAKEUP_EXT0 && todo_visible() && !setup_hold) {
-        task_action_t action=task_action(held);
-        if (action==TASK_HOLD) action=todo_edit();
-        if (action==TASK_CANCEL) enter_deep_sleep(remaining_sleep());
-        if (action==TASK_SETUP) setup_hold=true;
-        if (action==TASK_STATUS) held=SW1_STATUS_US;
+
+    /* Interactive To-Do wake path */
+    if (wake_cause == ESP_SLEEP_WAKEUP_EXT0 && todo_visible() && !setup_hold && !status_hold) {
+        task_action_t action = task_wake_action(held);
+        if (action == TASK_HOLD) action = todo_edit();
+        if (action == TASK_CANCEL) enter_deep_sleep(sleep_for_active_slot(0));
+        if (action == TASK_SETUP) setup_hold = true;
+        if (action == TASK_STATUS) status_hold = true;
     }
-    if (held >= SW1_STATUS_US) {
+
+    /* 1. Long hold (>= 5 s): Device Status screen -> deep sleep */
+    if (status_hold) {
         show_status(false);
-        while (!gpio_get_level(PIN_WAKE_BUTTON)) vTaskDelay(pdMS_TO_TICKS(50));
-        enter_deep_sleep(remaining_sleep());
+        wait_button_release(5000);
+        enter_deep_sleep(sleep_for_active_slot(0));
     }
 
-    ESP_ERROR_CHECK(wifi_manager_start());
-    remember_network();
+    /* 2. Short SW1 click from deep sleep: return from Status OR cycle Photo -> Badge -> Calendar */
+    if (wake_cause == ESP_SLEEP_WAKEUP_EXT0 && !setup_hold && has_any_saved_slot()) {
+        display_slot_t current = slot_get_active();
+        display_slot_t target = slot_is_status_shown() ? current : slot_next(current);
+        ESP_LOGI(TAG, "SW1 click: %s -> %s",
+                 slot_is_status_shown() ? "status" : slot_name(current),
+                 slot_name(target));
 
-    /* Wi-Fi Pull mode: fetch latest frame, refresh EPD if changed, then timer deep sleep */
-    if (!setup_hold && has_pull_url && wifi_manager_is_connected()) {
-        uint32_t next_sleep_s = wifi_pull_get_interval();
-        bool force = (wake_cause == ESP_SLEEP_WAKEUP_EXT0);
-        int64_t started = esp_timer_get_time();
-        esp_err_t err = wifi_pull_run_once(force, &next_sleep_s);
-        if (err == ESP_OK) {
-            schedule_after_pull(next_sleep_s, started);
-            enter_deep_sleep(remaining_sleep());
+        bool wifi_ok = false;
+        if (target == SLOT_CALENDAR && calendar_active()) {
+            if (wifi_manager_start() == ESP_OK) {
+                remember_network();
+                wifi_ok = wifi_manager_is_connected();
+            }
         }
+        if (hal_epd_lock(true)) {
+            slot_display(target, wifi_ok);
+            hal_epd_unlock();
+        }
+        enter_deep_sleep(sleep_for_active_slot(0));
+    }
 
-        if (todo_active()) {
-            if (!todo_visible()) todo_restore();
-            remember_schedule(status.interval);
-            enter_deep_sleep(remaining_sleep());
-        }
-        if (calendar_active()) {
-            fallback_calendar();
-            enter_deep_sleep(remaining_sleep());
-        }
+    /* 3. Timer wakeup: refresh Calendar at midnight OR pull latest Photo */
+    if (wake_cause == ESP_SLEEP_WAKEUP_TIMER) {
+        if (wifi_manager_start() == ESP_OK) remember_network();
+        display_slot_t active = slot_get_active();
 
-        /* Keep timer retries low-power. Allow URL repair on reset or button wake. */
-        retry_s = next_sleep_s && next_sleep_s < 300 ? next_sleep_s : 300;
-        if (wake_cause == ESP_SLEEP_WAKEUP_TIMER) {
-            ESP_LOGW(TAG, "Pull failed (%s); retry in %lu s",
+        if (active == SLOT_CALENDAR && calendar_active()) {
+            if (hal_epd_lock(true)) {
+                calendar_offline(wifi_manager_is_connected());
+                hal_epd_unlock();
+            }
+            enter_deep_sleep(sleep_for_active_slot(0));
+        }
+        if (active == SLOT_PHOTO && has_pull_url && wifi_manager_is_connected()) {
+            uint32_t next_sleep_s = wifi_pull_get_interval();
+            int64_t started = esp_timer_get_time();
+            esp_err_t err = wifi_pull_run_once(false, &next_sleep_s);
+            if (err == ESP_OK) {
+                s_pull_fails = 0;
+                remember_schedule(next_sleep_s);
+                if (wake_at) wake_at -= (esp_timer_get_time() - started) / 1000000;
+                enter_deep_sleep(sleep_for_active_slot(0));
+            }
+            retry_s = backoff_retry_sec(next_sleep_s);
+            ESP_LOGW(TAG, "Scheduled pull failed (%s); retry in %lu s",
                      esp_err_to_name(err), (unsigned long)retry_s);
             enter_deep_sleep(retry_s);
         }
-        ESP_LOGW(TAG, "Pull failed (%s); enabling HTTP and BLE setup", esp_err_to_name(err));
+        enter_deep_sleep(sleep_for_active_slot(0));
     }
 
-    if (!setup_hold && todo_active()) {
-        if (!todo_visible()) todo_restore();
-        remember_schedule(status.interval);
-        enter_deep_sleep(remaining_sleep());
-    }
-    if (!setup_hold && has_pull_url && calendar_active()) {
-        fallback_calendar();
-        enter_deep_sleep(remaining_sleep());
-    }
+    /* 4. Setup / Push mode (2-5 s hold, cold boot/USB reset, or no saved slots yet) */
+    ESP_ERROR_CHECK(wifi_manager_start());
+    remember_network();
 
-    /* Setup / Push mode: start both HTTP server and BLE ('Blu-Eink-3.7') */
-    ESP_LOGI(TAG, "Entering HTTP + BLE Setup/Push mode (idle sleep=%lu s)", (unsigned long)s_sleep_timeout_s);
+    ESP_LOGI(TAG, "Entering HTTP + BLE Setup/Push mode (idle sleep=%lu s)",
+             (unsigned long)s_sleep_timeout_s);
     s_last_activity_us = esp_timer_get_time();
 
     eink_http_callbacks_t cbs = {
@@ -349,45 +371,52 @@ void app_main(void)
     while (true) {
         if (s_sleep_requested) {
             vTaskDelay(pdMS_TO_TICKS(300));
-            enter_deep_sleep(remaining_sleep());
+            enter_deep_sleep(sleep_for_active_slot(0));
         }
 
         bool down = !gpio_get_level(PIN_WAKE_BUTTON);
         sw1_action_t action = sw1_poll(&button, down, esp_timer_get_time());
         if (down || eink_ble_is_connected()) on_activity();
+
         if (action == SW1_STATUS) {
             remember_network();
             show_status(true);
+            wait_button_release(5000);
+            button = (sw1_state_t){0};
             on_activity();
-        } else if (action == SW1_TAP && has_pull_url) {
-            // Setup already has HTTP and BLE writers. Serialize the pull with both.
-            hal_epd_lock(true);
-            if (!wifi_manager_is_connected()) {
-                ESP_LOGI(TAG, "SW1: reconnecting to Wi-Fi for pull");
-                esp_restart();
+        } else if (action == SW1_HOLD) {
+            ESP_LOGI(TAG, "SW1 hold in setup: entering deep sleep");
+            enter_deep_sleep(sleep_for_active_slot(0));
+        } else if (action == SW1_TAP) {
+            if (todo_visible() && task_action(button.duration) == TASK_HOLD) {
+                if (hal_epd_lock(false)) {
+                    task_action_t result = todo_edit();
+                    hal_epd_unlock();
+                    if (result == TASK_STATUS) {
+                        remember_network();
+                        show_status(true);
+                        wait_button_release(5000);
+                        button = (sw1_state_t){0};
+                    }
+                }
+            } else if (has_any_saved_slot()) {
+                if (!hal_epd_lock(false)) {
+                    ESP_LOGW(TAG, "SW1 tap ignored while display refresh is in progress");
+                } else {
+                    display_slot_t current = slot_get_active();
+                    display_slot_t target = slot_is_status_shown() ? current : slot_next(current);
+                    ESP_LOGI(TAG, "SW1 tap in setup: -> %s", slot_name(target));
+                    slot_display(target, wifi_manager_is_connected());
+                    hal_epd_unlock();
+                }
             }
-            ESP_LOGI(TAG, "SW1: fetching latest frame from setup");
-            uint32_t next_sleep_s = wifi_pull_get_interval();
-            int64_t started = esp_timer_get_time();
-            esp_err_t err = wifi_pull_run_once(true, &next_sleep_s);
-            if (err == ESP_OK) {
-                schedule_after_pull(next_sleep_s, started);
-                retry_s = 0;
-            } else if (calendar_active()) {
-                fallback_calendar();
-                retry_s = 0;
-            } else {
-                ESP_LOGW(TAG, "SW1 pull failed (%s); tap to retry", esp_err_to_name(err));
-                retry_s = next_sleep_s && next_sleep_s < 300 ? next_sleep_s : 300;
-            }
-            hal_epd_unlock();
             on_activity();
         }
 
         if (s_sleep_timeout_s > 0 && !wifi_manager_is_ap_mode()) {
             int64_t idle_s = (esp_timer_get_time() - s_last_activity_us) / 1000000;
             if (idle_s >= (int64_t)s_sleep_timeout_s) {
-                enter_deep_sleep(retry_s ? retry_s : remaining_sleep());
+                enter_deep_sleep(sleep_for_active_slot(0));
             }
         }
 

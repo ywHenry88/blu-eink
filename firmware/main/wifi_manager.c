@@ -24,6 +24,8 @@ static esp_netif_t       *s_netif_ap    = NULL;
 static int                s_retry_count = 0;
 static bool               s_connected   = false;
 static bool               s_ap_mode     = false;
+static bool               s_stopping    = false;
+static bool               s_started     = false;
 static char               s_ip_str[20]  = "0.0.0.0";
 
 static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
@@ -32,6 +34,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         s_connected = false;
+        if (s_stopping) return;
         if (s_retry_count < MAX_RETRY) {
             s_retry_count++;
             ESP_LOGW(TAG, "STA disconnected, retry %d/%d", s_retry_count, MAX_RETRY);
@@ -124,6 +127,7 @@ esp_err_t wifi_manager_start(void)
 
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+    s_started = true;
 
     ESP_ERROR_CHECK(esp_event_handler_instance_register(
         WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL, NULL));
@@ -164,6 +168,15 @@ esp_err_t wifi_manager_start(void)
     ESP_LOGW(TAG, "Failed to connect to '%s', falling back to SoftAP", ssid);
     start_softap();
     return ESP_OK;
+}
+
+void wifi_manager_stop(void)
+{
+    if (!s_started) return;
+    s_stopping = true;
+    s_connected = false;
+    s_started = false;
+    esp_wifi_stop();
 }
 
 bool wifi_manager_is_connected(void)

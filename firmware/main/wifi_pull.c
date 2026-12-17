@@ -5,6 +5,7 @@
 #include "battery.h"
 #include "hal_epd.h"
 #include "wifi_manager.h"
+#include "slot_store.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -87,11 +88,11 @@ esp_err_t wifi_pull_save_config(const char *url, uint32_t interval_sec)
     return err;
 }
 
-static esp_err_t http_get_to_buf(const char *url, uint8_t *buf, size_t max_len, size_t *out_len)
+static esp_err_t http_get_to_buf(const char *url, uint8_t *buf, size_t max_len, size_t *out_len, int timeout_ms)
 {
     esp_http_client_config_t cfg = {
         .url = url,
-        .timeout_ms = 20000,
+        .timeout_ms = timeout_ms,
         .buffer_size = 4096,
     };
     esp_http_client_handle_t client = esp_http_client_init(&cfg);
@@ -159,7 +160,7 @@ static esp_err_t pull_from(const char *base_url, bool force_refresh, uint32_t *o
     uint8_t meta_buf[512] = { 0 };
     size_t meta_len = 0;
     ESP_LOGI(TAG, "Checking %s", meta_url);
-    esp_err_t err = http_get_to_buf(meta_url, meta_buf, sizeof(meta_buf) - 1, &meta_len);
+    esp_err_t err = http_get_to_buf(meta_url, meta_buf, sizeof(meta_buf) - 1, &meta_len, 5000);
     if (err != ESP_OK) {
         return err;
     }
@@ -217,7 +218,7 @@ static esp_err_t pull_from(const char *base_url, bool force_refresh, uint32_t *o
         char url[256];
         snprintf(url,sizeof(url),"%s/frame/latest?v=%s",base_url,version);
         size_t got=0;
-        err=http_get_to_buf(url,image,SIZE_MONO,&got);
+        err=http_get_to_buf(url,image,SIZE_MONO,&got,10000);
         if (err==ESP_OK && got==SIZE_MONO && todo_install(tasks,image)) {
             calendar_stop();
             hal_epd_display_mono(image);
@@ -263,7 +264,7 @@ static esp_err_t pull_from(const char *base_url, bool force_refresh, uint32_t *o
     ESP_LOGI(TAG, "Downloading %u bytes (%s) from %s ...", (unsigned)expected_len, mode, frame_url);
 
     size_t got = 0;
-    err = http_get_to_buf(frame_url, frame_buf, expected_len, &got);
+    err = http_get_to_buf(frame_url, frame_buf, expected_len, &got, 15000);
     if (err != ESP_OK || got != expected_len) {
         cJSON_Delete(calendar);
         ESP_LOGE(TAG, "Frame download failed (err=%s, got=%u/%u)",
@@ -273,7 +274,8 @@ static esp_err_t pull_from(const char *base_url, bool force_refresh, uint32_t *o
     }
 
     todo_stop();
-    calendar_accept(calendar);
+    bool is_cal = (calendar != NULL);
+    if (is_cal) calendar_accept(calendar);
     cJSON_Delete(calendar);
     int64_t t0 = esp_timer_get_time();
     if (strcmp(mode, "qual") == 0) {
@@ -286,6 +288,7 @@ static esp_err_t pull_from(const char *base_url, bool force_refresh, uint32_t *o
     } else if (strcmp(mode, "mono") == 0) {
         hal_epd_display_mono(frame_buf);
     }
+    slot_save(is_cal ? SLOT_CALENDAR : SLOT_PHOTO, mode, frame_buf, expected_len);
     heap_caps_free(frame_buf);
 
     strlcpy(s_last_version, version, sizeof(s_last_version));

@@ -1,6 +1,7 @@
 #include "calendar_sync.h"
 #include "hal_epd.h"
 #include "wifi_pull.h"
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_netif_sntp.h"
@@ -10,7 +11,13 @@
 
 static bool loaded, enabled;
 static calendar_config_t config;
+static RTC_DATA_ATTR int s_rendered_day;
 static const char *TAG = "CALENDAR";
+
+static int hk_day(time_t now)
+{
+    return (int)((now + 8 * 3600) / 86400);
+}
 
 bool calendar_active(void)
 {
@@ -43,7 +50,13 @@ static void save(const calendar_config_t *opts)
 
 void calendar_stop(void)
 {
+    s_rendered_day = 0;
     save(NULL);
+}
+
+void calendar_invalidate(void)
+{
+    s_rendered_day = 0;
 }
 
 void calendar_accept(const cJSON *options)
@@ -66,27 +79,40 @@ void calendar_accept(const cJSON *options)
     if (cJSON_IsNumber(target) && target->valueint>0 && target->valueint<3000000) next.target_day=target->valueint;
     if (title) strlcpy(next.title,title,sizeof(next.title));
     save(&next);
+    s_rendered_day = hk_day(tv.tv_sec);
     ESP_LOGI(TAG,"Calendar armed, HKT midnight in %lu s",(unsigned long)calendar_until_midnight(tv.tv_sec));
+}
+
+static bool sync_sntp_server(const char *server, uint32_t timeout_ms)
+{
+    esp_sntp_config_t ntp = ESP_NETIF_SNTP_DEFAULT_CONFIG(server);
+    if (esp_netif_sntp_init(&ntp) != ESP_OK) return false;
+    esp_err_t err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(timeout_ms));
+    esp_netif_sntp_deinit();
+    return err == ESP_OK;
 }
 
 bool calendar_offline(bool connected)
 {
     if (!calendar_active()) return false;
     if (connected) {
-        esp_sntp_config_t ntp=ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
-        if (esp_netif_sntp_init(&ntp)==ESP_OK) {
-            esp_netif_sntp_sync_wait(pdMS_TO_TICKS(3000));
-            esp_netif_sntp_deinit();
+        if (!sync_sntp_server("pool.ntp.org", 3000)) {
+            sync_sntp_server("stdtime.gov.hk", 3000);
         }
+    }
+    time_t now=time(NULL);
+    if (now >= 1735689600 && s_rendered_day == hk_day(now)) {
+        ESP_LOGI(TAG, "Calendar already showing today (day %d), skipping redraw", s_rendered_day);
+        return true;
     }
     uint8_t *raw=heap_caps_malloc(720*480/2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
     if (!raw) return false;
-    time_t now=time(NULL);
     bool ok=calendar_render(raw,now,&config);
     if (ok) {
         ESP_LOGI(TAG,"Rendering offline calendar at %lld",(long long)now);
         hal_epd_display_init();
         hal_epd_display_raw4bpp(raw);
+        s_rendered_day = hk_day(now);
         wifi_pull_invalidate_frame();
     } else {
         ESP_LOGW(TAG,"Clock unavailable, keeping previous display");

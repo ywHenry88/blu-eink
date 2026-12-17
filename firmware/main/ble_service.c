@@ -5,10 +5,12 @@
 #include "hal_epd.h"
 #include "wifi_manager.h"
 #include "wifi_pull.h"
+#include "slot_store.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "cJSON.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_heap_caps.h"
@@ -65,6 +67,7 @@ static uint8_t *s_rx_buf      = NULL;
 static size_t   s_rx_expected = 0;
 static size_t   s_rx_received = 0;
 static char     s_rx_mode[16] = "qual";
+static display_slot_t s_rx_slot = SLOT_PHOTO;
 static volatile bool s_refresh_busy = false;
 
 static void touch_activity(void)
@@ -86,9 +89,12 @@ static void ble_notify_str(const char *msg)
 }
 
 typedef struct {
-    uint8_t *buf;
-    char     mode[16];
-    bool     is_clear;
+    uint8_t       *buf;
+    size_t         len;
+    char           mode[16];
+    display_slot_t slot;
+    bool           is_clear;
+    bool           is_switch;
 } ble_epd_job_t;
 
 static void ble_epd_worker(void *arg)
@@ -96,23 +102,37 @@ static void ble_epd_worker(void *arg)
     ble_epd_job_t *job = (ble_epd_job_t *)arg;
     int64_t t0 = esp_timer_get_time();
 
-    hal_epd_lock(true);
+    if (!hal_epd_lock(true)) {
+        ESP_LOGW(TAG, "BLE EPD refresh timed out waiting for display lock");
+        if (job->buf) heap_caps_free(job->buf);
+        free(job);
+        ble_notify_str("ERR:BUSY");
+        s_refresh_busy = false;
+        vTaskDelete(NULL);
+        return;
+    }
     todo_stop();
-    calendar_stop();
     wifi_pull_invalidate_frame();
     ble_notify_str("REFRESHING");
-    if (job->is_clear) {
+    if (job->is_switch) {
+        slot_display(job->slot, wifi_manager_is_connected());
+    } else if (job->is_clear) {
         hal_epd_display_init();
         hal_epd_display_white();
+        slot_clear(slot_get_active());
     } else if (strcmp(job->mode, "qual") == 0) {
         hal_epd_display_pic48_mode(job->buf, 1);
+        slot_save(job->slot, job->mode, job->buf, job->len);
     } else if (strcmp(job->mode, "fast") == 0) {
         hal_epd_display_pic48_mode(job->buf, 0);
+        slot_save(job->slot, job->mode, job->buf, job->len);
     } else if (strcmp(job->mode, "6color") == 0) {
         hal_epd_display_init();
         hal_epd_display_raw4bpp(job->buf);
+        slot_save(job->slot, job->mode, job->buf, job->len);
     } else if (strcmp(job->mode, "mono") == 0) {
         hal_epd_display_mono(job->buf);
+        slot_save(job->slot, job->mode, job->buf, job->len);
     }
 
     hal_epd_unlock();
@@ -140,8 +160,8 @@ static void build_status_json(char *out, size_t len)
     char ip[20];
     wifi_manager_get_ip(ip, sizeof(ip));
     snprintf(out, len,
-             "{\"model\":\"GDEH037E01\",\"bat_mv\":%d,\"bat_pct\":%d,\"rssi\":%d,\"ip\":\"%s\"}",
-             bat_mv, bat_pct, rssi, ip);
+             "{\"model\":\"GDEH037E01\",\"bat_mv\":%d,\"bat_pct\":%d,\"rssi\":%d,\"ip\":\"%s\",\"slot\":\"%s\"}",
+             bat_mv, bat_pct, rssi, ip, slot_name(slot_get_active()));
 }
 
 static void handle_ctrl_command(const char *cmd)
@@ -155,8 +175,10 @@ static void handle_ctrl_command(const char *cmd)
             return;
         }
         char mode[16] = { 0 };
+        char slot_str[16] = "photo";
         unsigned long total = 0;
-        if (sscanf(cmd + 6, "%15[^:]:%lu", mode, &total) != 2) {
+        int parsed = sscanf(cmd + 6, "%15[^:]:%lu:%15s", mode, &total, slot_str);
+        if (parsed < 2) {
             ble_notify_str("ERR:BAD_START");
             return;
         }
@@ -184,6 +206,7 @@ static void handle_ctrl_command(const char *cmd)
         s_rx_expected = expected;
         s_rx_received = 0;
         strlcpy(s_rx_mode, mode, sizeof(s_rx_mode));
+        s_rx_slot = slot_from_name(slot_str);
         ble_notify_str("READY");
     } else if (strcmp(cmd, "COMMIT") == 0) {
         if (s_refresh_busy) {
@@ -204,13 +227,20 @@ static void handle_ctrl_command(const char *cmd)
             return;
         }
         job->buf = s_rx_buf;
+        job->len = s_rx_expected;
+        job->slot = s_rx_slot;
         strlcpy(job->mode, s_rx_mode, sizeof(job->mode));
         job->is_clear = false;
         s_rx_buf = NULL;
         s_rx_expected = 0;
         s_rx_received = 0;
         s_refresh_busy = true;
-        xTaskCreate(ble_epd_worker, "ble_epd", 6144, job, 5, NULL);
+        if (xTaskCreate(ble_epd_worker, "ble_epd", 6144, job, 5, NULL) != pdPASS) {
+            s_refresh_busy = false;
+            heap_caps_free(job->buf);
+            free(job);
+            ble_notify_str("ERR:NO_MEM");
+        }
     } else if (strcmp(cmd, "CLEAR") == 0) {
         if (s_refresh_busy) {
             ble_notify_str("ERR:BUSY");
@@ -223,7 +253,11 @@ static void handle_ctrl_command(const char *cmd)
         }
         job->is_clear = true;
         s_refresh_busy = true;
-        xTaskCreate(ble_epd_worker, "ble_epd", 6144, job, 5, NULL);
+        if (xTaskCreate(ble_epd_worker, "ble_epd", 6144, job, 5, NULL) != pdPASS) {
+            s_refresh_busy = false;
+            free(job);
+            ble_notify_str("ERR:NO_MEM");
+        }
     } else if (strcmp(cmd, "STATUS") == 0) {
         char json[192];
         build_status_json(json, sizeof(json));
@@ -233,6 +267,42 @@ static void handle_ctrl_command(const char *cmd)
         if (s_cbs.on_sleep_request) {
             s_cbs.on_sleep_request();
         }
+    } else if (strncmp(cmd, "SLOT:", 5) == 0) {
+        if (s_refresh_busy) {
+            ble_notify_str("ERR:BUSY");
+            return;
+        }
+        display_slot_t target = slot_from_name(cmd + 5);
+        if (!slot_has(target)) {
+            ble_notify_str("ERR:EMPTY_SLOT");
+            return;
+        }
+        ble_epd_job_t *job = (ble_epd_job_t *)calloc(1, sizeof(ble_epd_job_t));
+        if (!job) {
+            ble_notify_str("ERR:NO_MEM");
+            return;
+        }
+        job->slot = target;
+        job->is_switch = true;
+        s_refresh_busy = true;
+        if (xTaskCreate(ble_epd_worker, "ble_epd", 6144, job, 5, NULL) != pdPASS) {
+            s_refresh_busy = false;
+            free(job);
+            ble_notify_str("ERR:NO_MEM");
+        }
+    } else if (strncmp(cmd, "CAL:", 4) == 0) {
+        if (s_refresh_busy) {
+            ble_notify_str("ERR:BUSY");
+            return;
+        }
+        cJSON *opts = cJSON_Parse(cmd + 4);
+        if (!opts) {
+            ble_notify_str("ERR:BAD_CAL");
+            return;
+        }
+        calendar_accept(opts);
+        cJSON_Delete(opts);
+        ble_notify_str(calendar_active() ? "CAL_OK" : "ERR:BAD_CAL");
     } else if (strncmp(cmd, "CONFIG:", 7) == 0) {
         /* Format: CONFIG:<ssid>\t<pass>\t<pull_url>\t<pull_sec> */
         char copy[320];
@@ -445,10 +515,17 @@ esp_err_t eink_ble_start(const eink_ble_callbacks_t *cbs)
 void eink_ble_stop(void)
 {
     if (!s_started) return;
-    ble_gap_adv_stop();
-    nimble_port_stop();
-    nimble_port_deinit();
     s_started = false;
+    ble_gap_adv_stop();
+    if (s_conn_handle != BLE_HS_CONN_HANDLE_NONE) {
+        ble_gap_terminate(s_conn_handle, BLE_ERR_REM_USER_CONN_TERM);
+        for (int i = 0; i < 15 && s_conn_handle != BLE_HS_CONN_HANDLE_NONE; i++) {
+            vTaskDelay(pdMS_TO_TICKS(20));
+        }
+    }
+    if (nimble_port_stop() == 0) {
+        nimble_port_deinit();
+    }
     s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
 }
 

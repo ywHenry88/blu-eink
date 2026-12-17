@@ -12,6 +12,7 @@ typedef struct {
     uint32_t interval;
     bool pull;
     bool setup;
+    bool calendar;
 } status_info_t;
 
 #define STATUS_BYTES (480 * 720 / 2)

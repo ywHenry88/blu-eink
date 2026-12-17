@@ -1,6 +1,7 @@
 idf_component_register(
     SRCS
         "main.c"
+        "slot_store.c"
         "status_screen.c"
         "calendar_screen.c"
         "calendar_sync.c"

@@ -14,6 +14,14 @@ static inline task_action_t task_action(int64_t us)
     return us >= 800000 ? TASK_HOLD : TASK_TAP;
 }
 
+// The system timer excludes part of the boot sequence on an EXT0 wake.
+// Allow that margin only when entering selection, never when changing a task.
+static inline task_action_t task_wake_action(int64_t us)
+{
+    if (us >= 450000 && us < 800000) return TASK_HOLD;
+    return task_action(us);
+}
+
 static inline int first_open(unsigned count, unsigned done)
 {
     for (int i=0; i<count; i++) if (!(done & (1u<<i))) return i;

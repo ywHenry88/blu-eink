@@ -6,6 +6,7 @@
 #include "esp_err.h"
 
 esp_err_t wifi_manager_start(void);
+void      wifi_manager_stop(void);
 bool      wifi_manager_is_connected(void);
 bool      wifi_manager_is_ap_mode(void);
 int       wifi_manager_get_rssi(void);

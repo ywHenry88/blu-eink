@@ -1,4 +1,5 @@
 #include "status_screen.h"
+#include "slot_store.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -109,7 +110,8 @@ void status_render(uint8_t *f, const status_info_t *s)
     right(f, &value, 456, 509, s->studio[0] ? s->studio : "Unknown", BLACK);
     rect(f, 24, 562, 432, 2, BLACK);
     draw(f, &value, 24, 586, "Auto-wake", BLACK);
-    if (!s->pull || !s->interval) strcpy(buf, "Off");
+    if (s->calendar) strcpy(buf, "Midnight HKT");
+    else if (!s->pull || !s->interval) strcpy(buf, "Off");
     else if (s->interval % 3600 == 0)
         snprintf(buf, sizeof(buf), "%lu h", (unsigned long)(s->interval / 3600));
     else if (s->interval % 60 == 0)
@@ -118,7 +120,9 @@ void status_render(uint8_t *f, const status_info_t *s)
     right(f, &value, 456, 586, buf, BLACK);
 
     rect(f, 0, 652, 480, 68, BLACK);
-    const char *hint = s->pull ? "Tap SW1 for latest image" :
+    bool has_any = slot_has(SLOT_PHOTO) || slot_has(SLOT_BADGE) || slot_has(SLOT_CALENDAR);
+    const char *hint = has_any ? "Tap SW1 to return / switch" :
+                       s->pull ? "Tap SW1 for latest image" :
                        s->setup ? "Setup active" : "Hold SW1 2s for setup";
     draw(f, &value, (480-width(&value, hint))/2, 670, hint, WHITE);
 }

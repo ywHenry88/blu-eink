@@ -150,14 +150,17 @@ static uint8_t *read_image(void)
 static bool show(int selected,bool failed)
 {
     uint8_t *image=read_image();
-    if (!image) return false;
+    if (!image) {
+        ESP_LOGE(TAG,"Cannot load task image, slot=%u",state.slot);
+        return false;
+    }
     todo_render(image,state.count,state.done,selected,state.dirty,failed);
     int64_t start=esp_timer_get_time();
     hal_epd_display_mono(image);
     ESP_LOGI(TAG,"Task display row=%d in %lld ms",selected+1,(esp_timer_get_time()-start)/1000);
     heap_caps_free(image);
     hidden=false;
-    while (!gpio_get_level(PIN_WAKE_BUTTON)) vTaskDelay(pdMS_TO_TICKS(20));
+    for (int i=0; i<250 && !gpio_get_level(PIN_WAKE_BUTTON); i++) vTaskDelay(pdMS_TO_TICKS(20));
     return true;
 }
 
@@ -178,12 +181,12 @@ task_action_t todo_edit(void)
         vTaskDelay(pdMS_TO_TICKS(10));
         int64_t now=esp_timer_get_time();
         bool down=!gpio_get_level(PIN_WAKE_BUTTON);
-        int64_t start=button.pressed_at, release=button.released_at;
         sw1_action_t action=sw1_poll(&button,down,now);
         if (action==SW1_STATUS) { result=TASK_STATUS; break; }
         if (down || button.pressed_at) continue;
-        if (start && release-start>=SW1_DEBOUNCE_US) {
-            task_action_t gesture=task_action(release-start);
+        if (action==SW1_TAP || action==SW1_HOLD) {
+            task_action_t gesture=task_action(button.duration);
+            ESP_LOGI(TAG,"SW1 edit held=%lld ms row=%d",(long long)(button.duration/1000),selected+1);
             if (gesture==TASK_TAP) {
                 selected=(selected+1)%state.count;
                 batch=now+650000;

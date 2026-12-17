@@ -661,6 +661,85 @@
     .todoRow input:checked + input { color:var(--muted); text-decoration:line-through; }
     .todoRow input[type=text] { width:100%; min-width:0; }
     #taskHead { display:flex; justify-content:space-between; align-items:center; gap:6px; }
+
+    /* Redesigned 3-Mode Studio Polish */
+    .app { max-width: 1320px; padding: 18px 22px 30px; gap: 16px; }
+    .topbar {
+      padding: 13px 18px;
+      box-shadow: 0 2px 10px rgb(0 0 0 / 0.06);
+    }
+    .brand-mark {
+      width: 28px; height: 28px; border-radius: 8px;
+      background: linear-gradient(135deg, var(--accent-strong), #c42e21);
+      display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 0.78rem;
+      flex-shrink: 0; letter-spacing: -0.02em;
+    }
+    .workspace { grid-template-columns: 410px 1fr; gap: 18px; }
+    @media (max-width: 980px) { .workspace { grid-template-columns: 1fr; } }
+    .sidebar-shell {
+      box-shadow: 0 4px 18px rgb(0 0 0 / 0.08);
+      display: flex; flex-direction: column;
+    }
+    .mode-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding: 12px 14px 10px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+    }
+    .mode-pill {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; padding: 9px 6px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface);
+      color: var(--muted); font-size: 0.8rem; font-weight: 650;
+      transition: all 0.15s ease;
+    }
+    .mode-pill .mode-num {
+      font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em;
+      text-transform: uppercase; opacity: 0.7;
+    }
+    .mode-pill:hover { border-color: var(--accent); color: var(--text); }
+    .mode-pill.active {
+      background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+      border-color: var(--accent);
+      color: var(--accent);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+    }
+    .mode-subbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 7px 14px; background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.75rem; color: var(--muted);
+    }
+    .mode-subbar-links { display: flex; gap: 4px; flex-wrap: wrap; }
+    .mode-subbar button { padding: 3px 8px; font-size: 0.73rem; border-radius: 6px; }
+    .tablist { display: none; }
+    .stage-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      display: grid;
+      gap: 12px;
+      box-shadow: 0 4px 18px rgb(0 0 0 / 0.08);
+    }
+    .slot-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px;
+      font-size: 0.76rem; font-weight: 650;
+      background: color-mix(in srgb, var(--accent) 13%, var(--surface-2));
+      border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+      color: var(--accent);
+    }
+    .sw1-guide {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+      gap: 6px 14px; padding: 8px 12px; border-radius: 10px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      font-size: 0.76rem; color: var(--muted);
+    }
+    .sw1-guide strong { color: var(--text); font-weight: 650; }
+    .sw1-guide .sep { opacity: 0.35; }
   </style>
 </head>
 <body>
@@ -668,6 +747,7 @@
     <!-- Top Header & Live Telemetry -->
     <header class="topbar">
       <div class="brand">
+        <span class="brand-mark" aria-hidden="true">E6</span>
         <h1>3.7" Blu-Eink Studio</h1>
         <span id="deviceStateChip" class="chip" title="E-Ink power & connection state">
           <span class="dot"></span>
@@ -694,6 +774,29 @@
     <div class="workspace">
       <!-- Left Sidebar Tabs -->
       <aside class="sidebar-shell">
+        <nav class="mode-bar" aria-label="SW1 Display Modes">
+          <button type="button" class="mode-pill active" data-mode-nav="photo">
+            <span class="mode-num">SW1 · 1</span>
+            <span>Photo</span>
+          </button>
+          <button type="button" class="mode-pill" data-mode-nav="badge">
+            <span class="mode-num">SW1 · 2</span>
+            <span>Badge</span>
+          </button>
+          <button type="button" class="mode-pill" data-mode-nav="calendar">
+            <span class="mode-num">SW1 · 3</span>
+            <span>Calendar</span>
+          </button>
+        </nav>
+        <div class="mode-subbar">
+          <span>Extras</span>
+          <div class="mode-subbar-links">
+            <button type="button" class="sm" data-extra-nav="todo">To-Do</button>
+            <button type="button" class="sm" data-extra-nav="memo">Memo</button>
+            <button type="button" class="sm" data-extra-nav="gallery">Gallery</button>
+            <button type="button" class="sm" id="btnBleSwitchSlot" hidden title="Switch the connected display to this mode">Show on Display</button>
+          </div>
+        </div>
         <div id="studioTablist" class="tablist" role="tablist" focusgroup="tablist nomemory" aria-label="Studio workspace">
           <button type="button" role="tab" id="tab-photo" aria-selected="true" focusgroupstart>Photo Studio</button>
           <button type="button" role="tab" id="tab-card" aria-selected="false">Card Maker</button>
@@ -853,7 +956,7 @@
           <!-- TAB 2: CARD MAKER -->
           <section role="tabpanel" id="panel-card" aria-labelledby="tab-card" hidden>
             <div class="panel-inner">
-              <div class="field">
+              <div class="field" hidden>
                 <label>Card Template</label>
                 <div class="pill-row">
                   <button type="button" class="sm card-kind-btn active-pill" data-kind="badge" style="flex:1">Sign / Badge</button>
@@ -1008,7 +1111,10 @@
             <button id="btnPixel1x" type="button" class="sm" title="Toggle true 1:1 pixel view">1:1 Pixels</button>
             <button id="btnResetCrop" type="button" class="sm" hidden>Reset Crop &amp; Sliders</button>
           </div>
-          <span id="canvasMeta" style="font-size:0.81rem;color:var(--muted);">720 × 480 · Ready</span>
+          <div class="pill-row" style="align-items:center">
+            <span id="slotBadge" class="slot-badge">Slot 1 · Photo</span>
+            <span id="canvasMeta" style="font-size:0.81rem;color:var(--muted);">720 × 480 · Ready</span>
+          </div>
         </div>
 
         <div class="stage-arena">
@@ -1017,7 +1123,7 @@
               <img id="previewImg" alt="Upright E-Ink display preview" hidden />
               <div id="emptyState" class="empty-hint">
                 <strong>Drop or paste <kbd>Ctrl+V</kbd> any photo</strong><br />
-                <span>Portrait photos automatically preview right-side up! Or switch to <em>Card Maker</em> to design a desk sign or calendar.</span>
+                <span>Switch between <em>Photo</em>, <em>Badge</em>, and <em>Calendar</em> above — each saves to its own SW1 slot on your display.</span>
               </div>
             </div>
           </div>
@@ -1025,6 +1131,14 @@
 
         <div id="panHint" class="stage-hint" hidden>
           Tip: Drag directly on the screen preview to adjust framing, or scroll on it to zoom.
+        </div>
+
+        <div class="sw1-guide">
+          <span><strong>SW1 Click:</strong> Photo → Badge → Calendar</span>
+          <span class="sep">|</span>
+          <span><strong>Hold 2s:</strong> Setup / Sleep</span>
+          <span class="sep">|</span>
+          <span><strong>Hold 5s:</strong> Device Status</span>
         </div>
 
         <progress id="bleProgress" max="100" value="0" style="width:100%;height:8px;" hidden></progress>
@@ -1036,8 +1150,8 @@
             <a id="downloadLink" download="blu-eink-preview.png" style="text-decoration:none" hidden>
               <button type="button">Download PNG</button>
             </a>
-            <button id="btnSendBle" type="button" disabled title="Send once using Bluetooth">
-              Send via Bluetooth
+            <button id="btnSendBle" type="button" class="primary" disabled title="Save to this SW1 slot over Bluetooth">
+              Send to Photo (BLE)
             </button>
             <button id="btnSend" type="button" class="primary" disabled>Send via Wi-Fi</button>
           </div>
@@ -2549,6 +2663,7 @@
       $("btnBleSaveCfg").classList.add("primary");
       $("pairHint").textContent = "Connected to Blu-Eink-3.7 via Bluetooth.";
       setToast("Display connected.", "ok");
+      if (typeof syncModeNavUI === "function") syncModeNavUI();
       try {
         const status = await svc.getCharacteristic("4e490004-b5a3-f393-e0a9-e50e24dcca9e");
         const st = JSON.parse(textDec.decode(await status.readValue()));
@@ -2579,15 +2694,79 @@
         setToast("Display going to sleep.");
       } catch (e) { setToast(e.message, "err"); }
     });
+    function currentSlot() {
+      if (activeTab === "card" && cardKind === "badge") return "badge";
+      if (activeTab === "card" && cardKind === "calendar") return "calendar";
+      return "photo";
+    }
+    function syncModeNavUI() {
+      const slot = currentSlot();
+      const isExtra = activeTab === "gallery" || (activeTab === "card" && (cardKind === "todo" || cardKind === "memo"));
+      document.querySelectorAll("[data-mode-nav]").forEach((b) => {
+        b.classList.toggle("active", !isExtra && b.dataset.modeNav === slot);
+      });
+      document.querySelectorAll("[data-extra-nav]").forEach((b) => {
+        const on = (activeTab === "gallery" && b.dataset.extraNav === "gallery") ||
+                   (activeTab === "card" && b.dataset.extraNav === cardKind);
+        b.classList.toggle("active-pill", on);
+      });
+      const labels = { photo: "Slot 1 · Photo", badge: "Slot 2 · Badge", calendar: "Slot 3 · Calendar" };
+      const names = { photo: "Photo", badge: "Badge", calendar: "Calendar" };
+      if ($("slotBadge")) $("slotBadge").textContent = labels[slot];
+      if ($("btnSendBle")) $("btnSendBle").textContent = `Send to ${names[slot]} (BLE)`;
+      if ($("btnBleSwitchSlot")) $("btnBleSwitchSlot").hidden = !(bleDevice?.gatt?.connected && !isExtra);
+    }
+    document.querySelectorAll("[data-mode-nav]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const m = btn.dataset.modeNav;
+        if (m === "photo") {
+          selectTab($("tab-photo"));
+        } else {
+          selectTab($("tab-card"));
+          const k = document.querySelector(`.card-kind-btn[data-kind="${m}"]`);
+          if (k) k.click();
+        }
+        syncModeNavUI();
+      });
+    });
+    document.querySelectorAll("[data-extra-nav]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const x = btn.dataset.extraNav;
+        if (x === "gallery") {
+          selectTab($("tab-gallery"));
+        } else {
+          selectTab($("tab-card"));
+          const k = document.querySelector(`.card-kind-btn[data-kind="${x}"]`);
+          if (k) k.click();
+        }
+        syncModeNavUI();
+      });
+    });
+    $("btnBleSwitchSlot")?.addEventListener("click", async () => {
+      const slot = currentSlot();
+      try {
+        await ensureBleConnected();
+        setToast(`Switching display to ${slot}…`);
+        const doneP = waitForBleNotify((m) => m.startsWith("DONE:"), 90000);
+        await bleCtrlChr.writeValueWithResponse(textEnc.encode(`SLOT:${slot}`));
+        await doneP;
+        setToast(`Display switched to ${slot}.`, "ok");
+      } catch (err) {
+        setToast(bluetoothError(err), "err");
+      }
+    });
+    syncModeNavUI();
+
     $("btnSendBle").addEventListener("click", async () => {
       $("btnSendBle").disabled = true;
       const prog = $("bleProgress");
       try {
         const {bytes, mode, orientation, params} = selectedFrame();
+        const slot = currentSlot();
         await ensureBleConnected();
 
         const readyP = waitForBleNotify((m) => m === "READY", 10000);
-        await bleCtrlChr.writeValueWithResponse(textEnc.encode(`START:${mode}:${bytes.length}`));
+        await bleCtrlChr.writeValueWithResponse(textEnc.encode(`START:${mode}:${bytes.length}:${slot}`));
         await readyP;
 
         prog.hidden = false;
@@ -2595,7 +2774,7 @@
         const CHUNK = 240;
         let sent = 0;
         let pkt = 0;
-        setToast(`Sending ${(bytes.length / 1024).toFixed(0)} KB over Bluetooth…`);
+        setToast(`Sending ${(bytes.length / 1024).toFixed(0)} KB to ${slot} slot…`);
 
         while (sent < bytes.length) {
           const slice = bytes.subarray(sent, Math.min(sent + CHUNK, bytes.length));
@@ -2610,12 +2789,12 @@
           const pct = Math.round((sent / bytes.length) * 100);
           if (pct !== prog.value) {
             prog.value = pct;
-            setToast(`Uploading via Bluetooth… ${pct}%`);
+            setToast(`Uploading to ${slot}… ${pct}%`);
           }
         }
 
-        setToast("Transfer complete — refreshing E-Ink display (15–35s)…");
-        const doneP = waitForBleNotify((m) => m.startsWith("DONE:"), 90000);
+        setToast("Transfer complete — refreshing E-Ink & saving slot (15–45s)…");
+        const doneP = waitForBleNotify((m) => m.startsWith("DONE:"), 120000);
         await bleCtrlChr.writeValueWithResponse(textEnc.encode("COMMIT"));
         const doneMsg = await doneP;
         const sec = (Number(doneMsg.split(":")[1] || 0) / 1000).toFixed(1);
@@ -2638,9 +2817,9 @@
             suffix = " Daily midnight auto-update enabled.";
           } catch { /* Older firmware ignores CAL: */ }
         }
-        setToast(`Display updated in ${sec}s.${suffix}`, "ok");
+        setToast(`Saved to ${slot} slot in ${sec}s.${suffix}`, "ok");
       } catch (err) {
-        setToast(err.message, "err");
+        setToast(bluetoothError(err), "err");
       } finally {
         prog.hidden = true;
         $("btnSendBle").disabled = false;

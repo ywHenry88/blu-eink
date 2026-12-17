@@ -5,10 +5,12 @@
 #include "battery.h"
 #include "wifi_manager.h"
 #include "wifi_pull.h"
+#include "slot_store.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "cJSON.h"
 #include "freertos/FreeRTOS.h"
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
@@ -82,9 +84,12 @@ static esp_err_t display_post_handler(httpd_req_t *req)
 
     char query[128] = { 0 };
     char mode[16]   = "qual";
+    char slot_s[16] = "photo";
     if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
         httpd_query_key_value(query, "mode", mode, sizeof(mode));
+        httpd_query_key_value(query, "slot", slot_s, sizeof(slot_s));
     }
+    display_slot_t slot = slot_from_name(slot_s);
 
     size_t expected_len = 0;
     if (strcmp(mode, "qual") == 0 || strcmp(mode, "fast") == 0) {
@@ -113,10 +118,11 @@ static esp_err_t display_post_handler(httpd_req_t *req)
     }
 
     size_t received = 0;
+    int timeouts = 0;
     while (received < expected_len) {
         int r = httpd_req_recv(req, (char *)(buf + received), expected_len - received);
         if (r <= 0) {
-            if (r == HTTPD_SOCK_ERR_TIMEOUT) {
+            if (r == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts <= 10) {
                 continue;
             }
             ESP_LOGE(TAG, "Receive failed at %u/%u bytes", (unsigned)received, (unsigned)expected_len);
@@ -124,15 +130,19 @@ static esp_err_t display_post_handler(httpd_req_t *req)
             httpd_resp_send_err(req, HTTPD_408_REQ_TIMEOUT, "Receive interrupted");
             return ESP_FAIL;
         }
+        timeouts = 0;
         received += (size_t)r;
     }
 
     ESP_LOGI(TAG, "Received %u bytes for mode '%s', refreshing EPD...", (unsigned)received, mode);
     int64_t t0 = esp_timer_get_time();
 
-    hal_epd_lock(true);
+    if (!hal_epd_lock(true)) {
+        heap_caps_free(buf);
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Display busy");
+        return ESP_FAIL;
+    }
     todo_stop();
-    calendar_stop();
     wifi_pull_invalidate_frame();
     if (strcmp(mode, "qual") == 0) {
         hal_epd_display_pic48_mode(buf, 1);
@@ -144,6 +154,7 @@ static esp_err_t display_post_handler(httpd_req_t *req)
     } else if (strcmp(mode, "mono") == 0) {
         hal_epd_display_mono(buf);
     }
+    slot_save(slot, mode, buf, expected_len);
     hal_epd_unlock();
 
     heap_caps_free(buf);
@@ -165,12 +176,15 @@ static esp_err_t clear_post_handler(httpd_req_t *req)
     set_cors_headers(req);
 
     int64_t t0 = esp_timer_get_time();
-    hal_epd_lock(true);
+    if (!hal_epd_lock(true)) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Display busy");
+        return ESP_FAIL;
+    }
     todo_stop();
-    calendar_stop();
     wifi_pull_invalidate_frame();
     hal_epd_display_init();
     hal_epd_display_white();
+    slot_clear(slot_get_active());
     hal_epd_unlock();
     touch_activity();
 
@@ -191,6 +205,42 @@ static esp_err_t sleep_post_handler(httpd_req_t *req)
         s_cbs.on_sleep_request();
     }
     return ESP_OK;
+}
+
+static esp_err_t calendar_post_handler(httpd_req_t *req)
+{
+    touch_activity();
+    set_cors_headers(req);
+    if (req->content_len <= 0 || req->content_len >= 320) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid calendar payload");
+        return ESP_FAIL;
+    }
+    char body[320] = { 0 };
+    int got = 0, timeouts = 0;
+    while (got < req->content_len) {
+        int r = httpd_req_recv(req, body + got, req->content_len - got);
+        if (r <= 0) {
+            if (r == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts <= 5) continue;
+            httpd_resp_send_err(req, HTTPD_408_REQ_TIMEOUT, "Receive interrupted");
+            return ESP_FAIL;
+        }
+        timeouts = 0;
+        got += r;
+    }
+    body[got] = '\0';
+    cJSON *opts = cJSON_Parse(body);
+    if (!opts) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid JSON");
+        return ESP_FAIL;
+    }
+    calendar_accept(opts);
+    cJSON_Delete(opts);
+    if (!calendar_active()) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid calendar options");
+        return ESP_FAIL;
+    }
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, "{\"ok\":true}");
 }
 
 static void url_decode(char *s)
@@ -324,9 +374,10 @@ esp_err_t eink_http_server_start(const eink_http_callbacks_t *cbs)
         { .uri = "/",        .method = HTTP_GET,     .handler = root_get_handler },
         { .uri = "/status",  .method = HTTP_GET,     .handler = status_get_handler },
         { .uri = "/display", .method = HTTP_POST,    .handler = display_post_handler },
-        { .uri = "/clear",   .method = HTTP_POST,    .handler = clear_post_handler },
-        { .uri = "/sleep",   .method = HTTP_POST,    .handler = sleep_post_handler },
-        { .uri = "/config",  .method = HTTP_POST,    .handler = config_post_handler },
+        { .uri = "/clear",    .method = HTTP_POST,    .handler = clear_post_handler },
+        { .uri = "/sleep",    .method = HTTP_POST,    .handler = sleep_post_handler },
+        { .uri = "/calendar", .method = HTTP_POST,    .handler = calendar_post_handler },
+        { .uri = "/config",   .method = HTTP_POST,    .handler = config_post_handler },
         { .uri = "/*",       .method = HTTP_OPTIONS, .handler = options_handler },
     };
 
