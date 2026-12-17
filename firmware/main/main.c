@@ -21,6 +21,7 @@
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 
+#include "version.h"
 #include "hal_epd.h"
 #include "battery.h"
 #include "status_screen.h"
@@ -323,7 +324,8 @@ void app_main(void)
     }
 
     int bat_mv = battery_read_mv();
-    ESP_LOGI(TAG, "Boot (wake=%d, held=%lld ms, slot=%s) | Battery: %d mV (%d%%)",
+    ESP_LOGI(TAG, "%s FW v%s Boot (wake=%d, held=%lld ms, slot=%s) | Battery: %d mV (%d%%)",
+             PRODUCT_NAME, FW_VERSION,
              (int)wake_cause, (long long)(held / 1000), slot_name(slot_get_active()),
              bat_mv, battery_mv_to_pct(bat_mv));
 

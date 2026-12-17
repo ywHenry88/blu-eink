@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Orbitron:wght@500;600;700&display=swap" />
   <script src="./vendor/lunar.js"></script>
   <script src="./calendar.js"></script>
-  <title>3.7" Blu-Eink Studio</title>
+  <title>HkEink Studio · v2.0.0</title>
   <style>
     :root {
       color-scheme: light;
@@ -1174,7 +1174,7 @@
       user-select: none;
     }
     .eink-bezel::after {
-      content: "BLU-EINK · 3.7\"";
+      content: "HKEINK · 3.7\"";
       font-size: 9px;
       font-weight: 700;
       letter-spacing: 0.22em;
@@ -1585,14 +1585,15 @@
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">E6</span>
         <div class="brand-title">
-          <h1>Blu-Eink Studio</h1>
-          <span class="brand-sub">3.7" Color E-Paper Companion</span>
+          <h1>HkEink Studio</h1>
+          <span class="brand-sub">3.7" Color E-Paper · Web v2.0.0</span>
         </div>
         <div class="status-strip">
           <span id="deviceStateChip" class="chip" title="E-Ink power &amp; connection state">
             <span class="dot"></span>
             <span id="deviceStateText">Waiting for display…</span>
           </span>
+          <span id="fwVersionChip" class="chip" title="Connected device firmware version" hidden></span>
           <span id="batteryChip" class="chip" hidden></span>
           <span id="syncChip" class="chip" hidden></span>
         </div>
@@ -2128,7 +2129,7 @@
               <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
               <span class="btn-label">Save</span>
             </button>
-            <a id="downloadLink" download="blu-eink-preview.png" style="text-decoration:none" hidden>
+            <a id="downloadLink" download="hkeink-preview.png" style="text-decoration:none" hidden>
               <button type="button" title="Download PNG">
                 <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 <span class="btn-label">PNG</span>
@@ -2159,7 +2160,7 @@
 
       <section class="setup-step">
         <h3>Bluetooth Connection</h3>
-        <p id="pairHint">Hold <strong>SW1</strong> for 2–3 seconds, release, then choose <strong>Blu-Eink-3.7</strong>.</p>
+        <p id="pairHint">Hold <strong>SW1</strong> for 2–3 seconds, release, then choose <strong>HkEink-3.7</strong>.</p>
         <button id="pairDisplay" type="button" class="primary">Connect with Bluetooth</button>
       </section>
 
@@ -3677,9 +3678,9 @@
       if (bleDevice?.gatt?.connected && bleCtrlChr && bleDataChr) {
         return;
       }
-      setToast("Hold SW1 for 2–3 seconds, then choose Blu-Eink-3.7.");
+      setToast("Hold SW1 for 2–3 seconds, then choose HkEink-3.7.");
       bleDevice = await navigator.bluetooth.requestDevice({
-        filters: [{ services: [BLE_SVC_UUID] }, { namePrefix: "Blu-Eink" }],
+        filters: [{ services: [BLE_SVC_UUID] }, { namePrefix: "HkEink" }, { namePrefix: "Blu-Eink" }],
         optionalServices: [BLE_SVC_UUID],
       });
       bleDevice.addEventListener("gattserverdisconnected", () => {
@@ -3687,7 +3688,8 @@
         bleCtrlChr = bleDataChr = null;
         $("pairDisplay").hidden = false;
         $("btnBleSaveCfg").classList.remove("primary");
-        $("pairHint").textContent = "Disconnected. Hold SW1 for 2–3 seconds and choose Blu-Eink-3.7 to reconnect.";
+        $("fwVersionChip").hidden = true;
+        $("pairHint").textContent = "Disconnected. Hold SW1 for 2–3 seconds and choose HkEink-3.7 to reconnect.";
         if (dlg.open) $("setupMessage").hidden = true;
         updateTiming();
       });
@@ -3699,13 +3701,17 @@
       $("btnConnectBle").textContent = "Display connected";
       $("pairDisplay").hidden = true;
       $("btnBleSaveCfg").classList.add("primary");
-      $("pairHint").textContent = "Connected to Blu-Eink-3.7 via Bluetooth.";
+      $("pairHint").textContent = "Connected to " + (bleDevice.name || "HkEink-3.7") + " via Bluetooth.";
       setToast("Display connected.", "ok");
       if (typeof syncModeNavUI === "function") syncModeNavUI();
       try {
         const status = await svc.getCharacteristic("4e490004-b5a3-f393-e0a9-e50e24dcca9e");
         const st = JSON.parse(textDec.decode(await status.readValue()));
         $("btnConnectBle").textContent = "Connected · " + st.bat_pct + "%";
+        if (st.fw) {
+          $("fwVersionChip").textContent = "FW v" + st.fw;
+          $("fwVersionChip").hidden = false;
+        }
         if (typeof st.photo_sec === "number") intervals.photo = st.photo_sec;
         if (typeof st.cal_auto === "boolean") {
           intervals.calendar = st.cal_auto ? "midnight" : 0;

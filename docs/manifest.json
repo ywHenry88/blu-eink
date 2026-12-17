@@ -1,9 +1,9 @@
 {
-  "name": "3.7\" Blu-Eink Studio",
-  "short_name": "Blu-Eink",
+  "name": "3.7\" HkEink Studio",
+  "short_name": "HkEink",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0e1116",
-  "theme_color": "#1d4ed8",
-  "description": "PC-free mobile Bluetooth E-Ink photo & card studio for 3.7\" Blu-Eink (GDEH037E01)"
+  "background_color": "#f6f2eb",
+  "theme_color": "#c95b30",
+  "description": "PC-free mobile Bluetooth E-Ink photo & card studio for 3.7\" HkEink (GDEH037E01)"
 }

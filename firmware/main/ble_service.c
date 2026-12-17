@@ -25,9 +25,11 @@
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 
+#include "version.h"
+
 static const char *TAG = "BLE_SVC";
 
-#define BLE_DEVICE_NAME "Blu-Eink-3.7"
+#define BLE_DEVICE_NAME PRODUCT_NAME "-3.7"
 
 #define SIZE_PIC48   (EPD_WIDTH * EPD_HEIGHT)         /* 345,600 */
 #define SIZE_6COLOR  ((EPD_WIDTH * EPD_HEIGHT) / 2)   /* 172,800 */
@@ -171,7 +173,7 @@ static void build_status_json(char *out, size_t len)
     char ip[20];
     wifi_manager_get_ip(ip, sizeof(ip));
     snprintf(out, len,
-             "{\"model\":\"GDEH037E01\",\"bat_mv\":%d,\"bat_pct\":%d,\"rssi\":%d,\"ip\":\"%s\",\"slot\":\"%s\",\"photo\":%d,\"photos\":%d,\"photo_sec\":%lu,\"cal_auto\":%s}",
+             "{\"model\":\"GDEH037E01\",\"fw\":\"" FW_VERSION "\",\"bat_mv\":%d,\"bat_pct\":%d,\"rssi\":%d,\"ip\":\"%s\",\"slot\":\"%s\",\"photo\":%d,\"photos\":%d,\"photo_sec\":%lu,\"cal_auto\":%s}",
              bat_mv, bat_pct, rssi, ip, slot_name(slot_get_active()),
              photo_get_active(), photo_count(),
              (unsigned long)wifi_pull_get_interval(),

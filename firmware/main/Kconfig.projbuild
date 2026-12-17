@@ -1,10 +1,10 @@
-menu "Blu-Eink Configuration"
+menu "HkEink Configuration"
 
     config EINK_WIFI_SSID
         string "Default Wi-Fi SSID"
         default ""
         help
-            Default Wi-Fi SSID. Leave empty to start in SoftAP setup mode (Blu-Eink-Setup)
+            Default Wi-Fi SSID. Leave empty to start in SoftAP setup mode (HkEink-Setup)
             or configure later via http://192.168.4.1.
 
     config EINK_WIFI_PASSWORD
@@ -31,7 +31,7 @@ menu "Blu-Eink Configuration"
 
     config EINK_HOSTNAME
         string "Device Hostname"
-        default "blu-eink"
+        default "hkeink"
         help
             DHCP hostname for the device.
 

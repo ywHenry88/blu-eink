@@ -1,3 +1,4 @@
+#include "version.h"
 #include "status_screen.h"
 #include "slot_store.h"
 #include <stdio.h>
@@ -158,7 +159,7 @@ void status_render(uint8_t *f, const status_info_t *s)
     /* Header */
     rect(f, 0, 0, 480, 44, BLUE);
     draw(f, &value, 24, 8, "Device status", WHITE);
-    right(f, &label, 456, 11, "BLU-EINK", WHITE);
+    right(f, &label, 456, 11, PRODUCT_NAME_UPPER " V" FW_VERSION, WHITE);
 
     /* Battery percentage + compact bar */
     bool valid = s->percent >= 0 && s->percent <= 100 && s->mv > 0;
@@ -246,7 +247,7 @@ void status_render(uint8_t *f, const status_info_t *s)
     rect(f, 24, 548, 432, 2, BLACK);
     draw(f, &label, 24, 562, "WEB STUDIO", BLUE);
     draw(f, &value, 24, 596, "Scan QR to open", BLACK);
-    draw(f, &value, 24, 630, "Blu-Eink Studio", BLACK);
+    draw(f, &value, 24, 630, PRODUCT_NAME " Studio", BLACK);
     draw_qr(f, 340, 556, 4, BLACK);
 
     /* Footer */
@@ -276,12 +277,12 @@ void status_render_connect_mono(uint8_t *m, const status_info_t *s)
 
     /* Large centered QR code (174x174 px) */
     mdraw_qr(m, (480 - QR_SIZE * 6) / 2, 232, 6);
-    mcenter(m, &value, 420, "Scan for Blu-Eink Studio", true);
+    mcenter(m, &value, 420, "Scan for " PRODUCT_NAME " Studio", true);
 
     /* BLE & Wi-Fi details */
     mrect(m, 24, 466, 432, 3, true);
     mdraw(m, &value, 24, 482, "BLE", true);
-    mright(m, &value, 456, 482, "Blu-Eink-3.7", true);
+    mright(m, &value, 456, 482, PRODUCT_NAME "-3.7", true);
 
     mdraw(m, &value, 24, 522, "Wi-Fi IP", true);
     mright(m, &value, 456, 522, (s && s->ip[0]) ? s->ip : "Connecting...", true);
@@ -295,5 +296,5 @@ void status_render_connect_mono(uint8_t *m, const status_info_t *s)
 
     /* Footer */
     mrect(m, 0, 668, 480, 52, true);
-    mcenter(m, &value, 680, "Ready for BLE - Wi-Fi", false);
+    mcenter(m, &value, 680, "Ready - FW v" FW_VERSION, false);
 }

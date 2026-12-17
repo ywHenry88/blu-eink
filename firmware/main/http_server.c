@@ -1,3 +1,4 @@
+#include "version.h"
 #include "todo.h"
 #include "calendar_sync.h"
 #include "http_server.h"
@@ -80,9 +81,9 @@ static esp_err_t status_get_handler(httpd_req_t *req)
     char ip[20];
     wifi_manager_get_ip(ip, sizeof(ip));
 
-    char json[416];
+    char json[448];
     snprintf(json, sizeof(json),
-             "{\"model\":\"GDEH037E01\",\"width\":%d,\"height\":%d,"
+             "{\"model\":\"GDEH037E01\",\"fw\":\"" FW_VERSION "\",\"width\":%d,\"height\":%d,"
              "\"battery_mv\":%d,\"battery_pct\":%d,"
              "\"rssi\":%d,\"ip\":\"%s\",\"ap_mode\":%s,"
              "\"uptime_s\":%lld,\"sleep_timeout_s\":%lu,"
@@ -418,7 +419,7 @@ static esp_err_t root_get_handler(httpd_req_t *req)
     touch_activity();
     static const char *html =
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Display Wi-Fi settings</title>"
+        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" PRODUCT_NAME " Wi-Fi settings (v" FW_VERSION ")</title>"
         "<style>body{font:16px/1.5 system-ui,sans-serif;max-width:440px;margin:32px auto;padding:0 16px;color:#172338}"
         "input,button,select{width:100%;font:inherit;padding:10px;margin:6px 0;box-sizing:border-box;border:1px solid #9ba8bc;border-radius:8px}"
         "button{margin-top:18px;background:#1849bc;color:white}summary{cursor:pointer;margin:12px 0}h1{font-size:24px}"

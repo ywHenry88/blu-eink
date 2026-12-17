@@ -1,3 +1,4 @@
+#include "version.h"
 #include "wifi_manager.h"
 
 #include <stdio.h>
@@ -133,7 +134,7 @@ static esp_err_t ensure_wifi_init(void)
 
 static esp_err_t start_softap(bool already_started)
 {
-    ESP_LOGW(TAG, "Starting SoftAP setup mode: SSID='Blu-Eink-Setup' (IP 192.168.4.1)");
+    ESP_LOGW(TAG, "Starting SoftAP setup mode: SSID='%s-Setup' (IP 192.168.4.1)", PRODUCT_NAME);
     s_stopping = false;
     s_ap_mode = true;
     s_connected = false;
@@ -144,8 +145,8 @@ static esp_err_t start_softap(bool already_started)
     }
 
     wifi_config_t ap_cfg = { 0 };
-    strlcpy((char *)ap_cfg.ap.ssid, "Blu-Eink-Setup", sizeof(ap_cfg.ap.ssid));
-    ap_cfg.ap.ssid_len = strlen("Blu-Eink-Setup");
+    strlcpy((char *)ap_cfg.ap.ssid, PRODUCT_NAME "-Setup", sizeof(ap_cfg.ap.ssid));
+    ap_cfg.ap.ssid_len = strlen(PRODUCT_NAME "-Setup");
     ap_cfg.ap.channel = 1;
     ap_cfg.ap.max_connection = 4;
     ap_cfg.ap.authmode = WIFI_AUTH_OPEN;
