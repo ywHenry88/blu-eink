@@ -26,12 +26,13 @@ static bool               s_connected   = false;
 static bool               s_ap_mode     = false;
 static bool               s_stopping    = false;
 static bool               s_started     = false;
+static bool               s_initialized = false;
 static char               s_ip_str[20]  = "0.0.0.0";
 
 static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
-        esp_wifi_connect();
+        if (!s_stopping) esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         s_connected = false;
         if (s_stopping) return;
@@ -39,7 +40,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
             s_retry_count++;
             ESP_LOGW(TAG, "STA disconnected, retry %d/%d", s_retry_count, MAX_RETRY);
             esp_wifi_connect();
-        } else {
+        } else if (s_wifi_events) {
             xEventGroupSetBits(s_wifi_events, WIFI_FAIL_BIT);
         }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
@@ -48,7 +49,9 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         ESP_LOGI(TAG, "Connected! IP: %s", s_ip_str);
         s_retry_count = 0;
         s_connected = true;
-        xEventGroupSetBits(s_wifi_events, WIFI_CONNECTED_BIT);
+        if (s_wifi_events) {
+            xEventGroupSetBits(s_wifi_events, WIFI_CONNECTED_BIT);
+        }
     }
 }
 
@@ -92,9 +95,46 @@ esp_err_t wifi_manager_save_credentials(const char *ssid, const char *password)
     return err;
 }
 
-static void start_softap(void)
+static esp_err_t ensure_wifi_init(void)
+{
+    if (s_initialized) return ESP_OK;
+
+    s_wifi_events = xEventGroupCreate();
+    if (!s_wifi_events) return ESP_ERR_NO_MEM;
+
+    esp_err_t err = esp_netif_init();
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
+
+    err = esp_event_loop_create_default();
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
+
+    if (!s_netif_sta) {
+        s_netif_sta = esp_netif_create_default_wifi_sta();
+        if (s_netif_sta) {
+            esp_netif_set_hostname(s_netif_sta, CONFIG_EINK_HOSTNAME);
+        }
+    }
+
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    err = esp_wifi_init(&cfg);
+    if (err != ESP_OK) return err;
+
+    err = esp_event_handler_instance_register(
+        WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL, NULL);
+    if (err != ESP_OK) return err;
+
+    err = esp_event_handler_instance_register(
+        IP_EVENT, IP_EVENT_STA_GOT_IP, &wifi_event_handler, NULL, NULL);
+    if (err != ESP_OK) return err;
+
+    s_initialized = true;
+    return ESP_OK;
+}
+
+static esp_err_t start_softap(bool already_started)
 {
     ESP_LOGW(TAG, "Starting SoftAP setup mode: SSID='Blu-Eink-Setup' (IP 192.168.4.1)");
+    s_stopping = false;
     s_ap_mode = true;
     s_connected = false;
     strlcpy(s_ip_str, "192.168.4.1", sizeof(s_ip_str));
@@ -110,38 +150,49 @@ static void start_softap(void)
     ap_cfg.ap.max_connection = 4;
     ap_cfg.ap.authmode = WIFI_AUTH_OPEN;
 
-    ESP_ERROR_CHECK(esp_wifi_stop());
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_AP));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &ap_cfg));
-    ESP_ERROR_CHECK(esp_wifi_start());
+    if (already_started) {
+        esp_wifi_stop();
+    }
+    esp_err_t err = esp_wifi_set_mode(WIFI_MODE_AP);
+    if (err == ESP_OK) err = esp_wifi_set_config(WIFI_IF_AP, &ap_cfg);
+    if (err == ESP_OK) err = esp_wifi_start();
+    if (err == ESP_OK) {
+        s_started = true;
+    } else {
+        s_ap_mode = false;
+        ESP_LOGE(TAG, "SoftAP start failed: %s", esp_err_to_name(err));
+    }
+    return err;
 }
 
-esp_err_t wifi_manager_start(void)
+static esp_err_t wifi_manager_start_internal(bool allow_softap, uint32_t timeout_ms)
 {
-    s_wifi_events = xEventGroupCreate();
+    if (s_started && (s_connected || (allow_softap && s_ap_mode))) {
+        return ESP_OK;
+    }
 
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    s_netif_sta = esp_netif_create_default_wifi_sta();
-    esp_netif_set_hostname(s_netif_sta, CONFIG_EINK_HOSTNAME);
+    esp_err_t err = ensure_wifi_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Wi-Fi init failed: %s", esp_err_to_name(err));
+        return err;
+    }
 
-    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
-    s_started = true;
-
-    ESP_ERROR_CHECK(esp_event_handler_instance_register(
-        WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL, NULL));
-    ESP_ERROR_CHECK(esp_event_handler_instance_register(
-        IP_EVENT, IP_EVENT_STA_GOT_IP, &wifi_event_handler, NULL, NULL));
+    s_stopping = false;
+    s_connected = false;
+    s_ap_mode = false;
+    s_retry_count = 0;
+    strlcpy(s_ip_str, "0.0.0.0", sizeof(s_ip_str));
+    xEventGroupClearBits(s_wifi_events, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT);
 
     char ssid[33] = { 0 };
     char pass[65] = { 0 };
 
     if (!load_credentials(ssid, sizeof(ssid), pass, sizeof(pass))) {
-        ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_AP));
-        ESP_ERROR_CHECK(esp_wifi_start());
-        start_softap();
-        return ESP_OK;
+        if (allow_softap) {
+            return start_softap(s_started);
+        }
+        ESP_LOGI(TAG, "No Wi-Fi credentials configured; skipping STA connect");
+        return ESP_ERR_NOT_FOUND;
     }
 
     wifi_config_t sta_cfg = { 0 };
@@ -150,24 +201,48 @@ esp_err_t wifi_manager_start(void)
     sta_cfg.sta.threshold.authmode = pass[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
 
     ESP_LOGI(TAG, "Connecting to Wi-Fi SSID '%s'...", ssid);
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &sta_cfg));
-    ESP_ERROR_CHECK(esp_wifi_start());
+    if (s_started) {
+        esp_wifi_stop();
+        s_started = false;
+    }
+    err = esp_wifi_set_mode(WIFI_MODE_STA);
+    if (err == ESP_OK) err = esp_wifi_set_config(WIFI_IF_STA, &sta_cfg);
+    if (err == ESP_OK) err = esp_wifi_start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Wi-Fi STA start failed: %s", esp_err_to_name(err));
+        return allow_softap ? start_softap(false) : err;
+    }
+    s_started = true;
 
     EventBits_t bits = xEventGroupWaitBits(
         s_wifi_events,
         WIFI_CONNECTED_BIT | WIFI_FAIL_BIT,
         pdFALSE,
         pdFALSE,
-        pdMS_TO_TICKS(15000));
+        pdMS_TO_TICKS(timeout_ms));
 
     if (bits & WIFI_CONNECTED_BIT) {
         return ESP_OK;
     }
 
-    ESP_LOGW(TAG, "Failed to connect to '%s', falling back to SoftAP", ssid);
-    start_softap();
-    return ESP_OK;
+    if (allow_softap) {
+        ESP_LOGW(TAG, "Failed to connect to '%s', falling back to SoftAP", ssid);
+        return start_softap(true);
+    }
+
+    ESP_LOGW(TAG, "Failed to connect to '%s' (STA-only mode)", ssid);
+    wifi_manager_stop();
+    return ESP_ERR_TIMEOUT;
+}
+
+esp_err_t wifi_manager_start(void)
+{
+    return wifi_manager_start_internal(true, 15000);
+}
+
+esp_err_t wifi_manager_start_sta_only(uint32_t timeout_ms)
+{
+    return wifi_manager_start_internal(false, timeout_ms > 0 ? timeout_ms : 8000);
 }
 
 void wifi_manager_stop(void)
@@ -175,6 +250,8 @@ void wifi_manager_stop(void)
     if (!s_started) return;
     s_stopping = true;
     s_connected = false;
+    s_ap_mode = false;
+    s_retry_count = 0;
     s_started = false;
     esp_wifi_stop();
 }

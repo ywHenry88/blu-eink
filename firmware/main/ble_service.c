@@ -141,6 +141,7 @@ static void ble_epd_worker(void *arg)
         if (job->slot == SLOT_PHOTO) {
             photo_save(job->photo_idx, job->mode, job->name, job->buf, job->len);
         } else {
+            if (job->slot == SLOT_CALENDAR) calendar_invalidate();
             slot_save(job->slot, job->mode, job->buf, job->len);
         }
     }
@@ -316,12 +317,14 @@ static void handle_ctrl_command(const char *cmd)
             ble_notify_str("ERR:NO_MEM");
         }
     } else if (strncmp(cmd, "PHOTO_DEL:", 10) == 0) {
-        if (s_refresh_busy) {
+        if (s_refresh_busy || !hal_epd_lock(false)) {
             ble_notify_str("ERR:BUSY");
             return;
         }
         int idx = atoi(cmd + 10);
-        if (photo_delete(idx)) {
+        bool deleted = photo_delete(idx);
+        hal_epd_unlock();
+        if (deleted) {
             char resp[32];
             snprintf(resp, sizeof(resp), "PHOTO_DEL_OK:%d", idx);
             ble_notify_str(resp);
@@ -393,7 +396,8 @@ static void handle_ctrl_command(const char *cmd)
             wifi_manager_save_credentials(p1, p2 ? p2 : "");
         }
         if (p3) {
-            uint32_t sec = p4 ? (uint32_t)strtoul(p4, NULL, 10) : 0;
+            uint32_t sec = (p4 && p4[0] != '\0') ? (uint32_t)strtoul(p4, NULL, 10) : wifi_pull_get_interval();
+            if (sec > 0 && sec < 60) sec = 60;
             wifi_pull_save_config(p3, sec);
         }
         ble_notify_str("SAVED");
@@ -600,6 +604,13 @@ void eink_ble_stop(void)
     if (nimble_port_stop() == 0) {
         nimble_port_deinit();
     }
+    if (s_rx_buf) {
+        heap_caps_free(s_rx_buf);
+        s_rx_buf = NULL;
+        s_rx_expected = 0;
+        s_rx_received = 0;
+    }
+    s_notify_enabled = false;
     s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
 }
 

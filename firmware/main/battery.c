@@ -52,14 +52,17 @@ int battery_read_mv(void)
     }
 
     int sum = 0;
+    int ok_samples = 0;
     const int samples = 8;
     for (int i = 0; i < samples; i++) {
         int raw = 0;
         if (adc_oneshot_read(s_adc_handle, BAT_ADC_CHANNEL, &raw) == ESP_OK) {
             sum += raw;
+            ok_samples++;
         }
     }
-    int avg_raw = sum / samples;
+    if (ok_samples == 0) return -1;
+    int avg_raw = sum / ok_samples;
 
     int pin_mv = 0;
     if (s_cali_ok && adc_cali_raw_to_voltage(s_cali_handle, avg_raw, &pin_mv) == ESP_OK) {

@@ -305,15 +305,15 @@ int photo_next(int current)
 void photo_save(int idx, const char *mode, const char *name, const uint8_t *data, size_t len)
 {
     int target = photo_find_target(idx);
-    s_showing_status = false;
-    slot_set_active(SLOT_PHOTO);
-    photo_set_active(target);
-
     size_t base = 0, cap = 0;
     const esp_partition_t *part = resolve_region(SLOT_PHOTO, target, &base, &cap);
     char label[24];
     snprintf(label, sizeof(label), "photo[%d]", target);
-    write_region(part, base, cap, label, mode, name, data, len);
+    if (write_region(part, base, cap, label, mode, name, data, len)) {
+        s_showing_status = false;
+        slot_set_active(SLOT_PHOTO);
+        photo_set_active(target);
+    }
 }
 
 bool photo_delete(int idx)
@@ -449,11 +449,12 @@ void slot_save(display_slot_t slot, const char *mode, const uint8_t *data, size_
         photo_save(photo_get_active(), mode, "", data, len);
         return;
     }
-    s_showing_status = false;
-    slot_set_active(slot);
     size_t base = 0, cap = 0;
     const esp_partition_t *part = resolve_region(slot, 0, &base, &cap);
-    write_region(part, base, cap, slot_name(slot), mode, "", data, len);
+    if (write_region(part, base, cap, slot_name(slot), mode, "", data, len)) {
+        s_showing_status = false;
+        slot_set_active(slot);
+    }
 }
 
 void slot_clear(display_slot_t slot)

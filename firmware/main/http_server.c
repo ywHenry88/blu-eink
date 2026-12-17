@@ -25,12 +25,30 @@ static const char *TAG = "HTTP_SRV";
 #define SIZE_MONO    ((EPD_WIDTH * EPD_HEIGHT) / 8)   /*  43,200 bytes */
 
 static eink_http_callbacks_t s_cbs = { 0 };
+static httpd_handle_t        s_server = NULL;
 
 static void touch_activity(void)
 {
     if (s_cbs.on_activity) {
         s_cbs.on_activity();
     }
+}
+
+static void url_decode(char *s)
+{
+    char *dst = s;
+    for (char *src = s; *src; src++) {
+        if (*src == '+') {
+            *dst++ = ' ';
+        } else if (*src == '%' && src[1] && src[2]) {
+            char hex[3] = { src[1], src[2], '\0' };
+            *dst++ = (char)strtol(hex, NULL, 16);
+            src += 2;
+        } else {
+            *dst++ = *src;
+        }
+    }
+    *dst = '\0';
 }
 
 static void set_cors_headers(httpd_req_t *req)
@@ -95,7 +113,9 @@ static esp_err_t display_post_handler(httpd_req_t *req)
         httpd_query_key_value(query, "mode", mode, sizeof(mode));
         httpd_query_key_value(query, "slot", slot_s, sizeof(slot_s));
         httpd_query_key_value(query, "idx",  idx_s,  sizeof(idx_s));
-        httpd_query_key_value(query, "name", name_s, sizeof(name_s));
+        if (httpd_query_key_value(query, "name", name_s, sizeof(name_s)) == ESP_OK) {
+            url_decode(name_s);
+        }
     }
     display_slot_t slot = slot_from_name(slot_s);
     int photo_idx = strcmp(idx_s, "auto") == 0 ? -1 : atoi(idx_s);
@@ -166,6 +186,7 @@ static esp_err_t display_post_handler(httpd_req_t *req)
     if (slot == SLOT_PHOTO) {
         photo_save(photo_idx, mode, name_s, buf, expected_len);
     } else {
+        if (slot == SLOT_CALENDAR) calendar_invalidate();
         slot_save(slot, mode, buf, expected_len);
     }
     hal_epd_unlock();
@@ -256,22 +277,6 @@ static esp_err_t calendar_post_handler(httpd_req_t *req)
     return httpd_resp_sendstr(req, "{\"ok\":true}");
 }
 
-static void url_decode(char *s)
-{
-    char *dst = s;
-    for (char *src = s; *src; src++) {
-        if (*src == '+') {
-            *dst++ = ' ';
-        } else if (*src == '%' && src[1] && src[2]) {
-            char hex[3] = { src[1], src[2], '\0' };
-            *dst++ = (char)strtol(hex, NULL, 16);
-            src += 2;
-        } else {
-            *dst++ = *src;
-        }
-    }
-    *dst = '\0';
-}
 
 static esp_err_t config_post_handler(httpd_req_t *req)
 {
@@ -300,14 +305,16 @@ static esp_err_t config_post_handler(httpd_req_t *req)
 
     if (httpd_query_key_value(query, "pull_url", pull_url, sizeof(pull_url)) == ESP_OK) {
         url_decode(pull_url);
-        uint32_t psec = 0;
-        if (httpd_query_key_value(query, "pull_sec", pull_sec_str, sizeof(pull_sec_str)) == ESP_OK) {
+        uint32_t psec = wifi_pull_get_interval();
+        if (httpd_query_key_value(query, "pull_sec", pull_sec_str, sizeof(pull_sec_str)) == ESP_OK && pull_sec_str[0] != '\0') {
             psec = (uint32_t)strtoul(pull_sec_str, NULL, 10);
+            if (psec > 0 && psec < 60) psec = 60;
         }
         wifi_pull_save_config(pull_url, psec);
         reboot_needed = true;
-    } else if (httpd_query_key_value(query, "pull_sec", pull_sec_str, sizeof(pull_sec_str)) == ESP_OK) {
+    } else if (httpd_query_key_value(query, "pull_sec", pull_sec_str, sizeof(pull_sec_str)) == ESP_OK && pull_sec_str[0] != '\0') {
         uint32_t psec = (uint32_t)strtoul(pull_sec_str, NULL, 10);
+        if (psec > 0 && psec < 60) psec = 60;
         wifi_pull_set_interval(psec);
     }
 
@@ -396,7 +403,12 @@ static esp_err_t photo_delete_post_handler(httpd_req_t *req)
     if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
         httpd_query_key_value(query, "i", idx_s, sizeof(idx_s));
     }
+    if (!hal_epd_lock(true)) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Display busy");
+        return ESP_FAIL;
+    }
     bool ok = photo_delete(atoi(idx_s));
+    hal_epd_unlock();
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req, ok ? "{\"ok\":true}" : "{\"ok\":false}");
 }
@@ -441,6 +453,9 @@ esp_err_t eink_http_server_start(const eink_http_callbacks_t *cbs)
     if (cbs) {
         s_cbs = *cbs;
     }
+    if (s_server) {
+        return ESP_OK;
+    }
 
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.stack_size = 8192;
@@ -474,6 +489,14 @@ esp_err_t eink_http_server_start(const eink_http_callbacks_t *cbs)
         httpd_register_uri_handler(server, &uris[i]);
     }
 
+    s_server = server;
     ESP_LOGI(TAG, "HTTP server started on port %d", config.server_port);
     return ESP_OK;
+}
+
+void eink_http_server_stop(void)
+{
+    if (!s_server) return;
+    httpd_stop(s_server);
+    s_server = NULL;
 }

@@ -16,5 +16,6 @@ typedef struct {
 } eink_http_callbacks_t;
 
 esp_err_t eink_http_server_start(const eink_http_callbacks_t *cbs);
+void      eink_http_server_stop(void);
 
 #endif /* __HTTP_SERVER_H__ */

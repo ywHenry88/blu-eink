@@ -125,9 +125,10 @@ static void enter_deep_sleep(uint32_t timer_sec)
         ESP_LOGI(TAG, "Entering deep sleep (press SW1 to wake)...");
     }
 
-    /* Wait for any active EPD refresh to finish before tearing down BLE/Wi-Fi/SPI. */
+    /* Wait for any active EPD refresh to finish before tearing down BLE/HTTP/Wi-Fi/SPI. */
     bool locked = hal_epd_lock(true);
     eink_ble_stop();
+    eink_http_server_stop();
     wifi_manager_stop();
     hal_epd_sleep();
     hal_epd_deinit();
@@ -233,7 +234,6 @@ static bool show_connect_overlay(void)
         return false;
     }
     status_render_connect_mono(mono, &status);
-    hal_epd_display_init();
     hal_epd_display_mono(mono);
     slot_set_status_shown(true);
     calendar_invalidate();
@@ -378,7 +378,7 @@ void app_main(void)
 
         bool wifi_ok = false;
         if (target == SLOT_CALENDAR && calendar_active()) {
-            if (wifi_manager_start() == ESP_OK) {
+            if (wifi_manager_start_sta_only(8000) == ESP_OK) {
                 remember_network();
                 wifi_ok = wifi_manager_is_connected();
             }
@@ -395,7 +395,7 @@ void app_main(void)
         display_slot_t active = slot_get_active();
 
         if (active == SLOT_CALENDAR && calendar_active()) {
-            if (wifi_manager_start() == ESP_OK) remember_network();
+            if (wifi_manager_start_sta_only(8000) == ESP_OK) remember_network();
             if (hal_epd_lock(true)) {
                 calendar_offline(wifi_manager_is_connected());
                 hal_epd_unlock();
@@ -407,24 +407,37 @@ void app_main(void)
             if (psec == 0) {
                 enter_deep_sleep(0);
             }
+            bool multi_photo = (photo_count() > 1);
             if (has_pull_url) {
-                if (wifi_manager_start() == ESP_OK) remember_network();
+                if (wifi_manager_start_sta_only(8000) == ESP_OK) remember_network();
                 if (wifi_manager_is_connected()) {
                     uint32_t next_sleep_s = psec;
-                    esp_err_t err = wifi_pull_run_once(false, &next_sleep_s);
+                    esp_err_t err = ESP_ERR_TIMEOUT;
+                    if (hal_epd_lock(true)) {
+                        err = wifi_pull_run_once(false, &next_sleep_s);
+                        hal_epd_unlock();
+                    }
                     if (err == ESP_OK) {
                         s_pull_fails = 0;
                         enter_deep_sleep(next_sleep_s);
                     }
-                    retry_s = backoff_retry_sec(next_sleep_s);
-                    ESP_LOGW(TAG, "Scheduled pull failed (%s); retry in %lu s",
-                             esp_err_to_name(err), (unsigned long)retry_s);
+                    if (!multi_photo) {
+                        retry_s = backoff_retry_sec(next_sleep_s);
+                        ESP_LOGW(TAG, "Scheduled pull failed (%s); retry in %lu s",
+                                 esp_err_to_name(err), (unsigned long)retry_s);
+                        enter_deep_sleep(retry_s);
+                    }
+                    ESP_LOGI(TAG, "Studio unreachable (%s); falling back to on-device photo slideshow",
+                             esp_err_to_name(err));
+                } else if (!multi_photo) {
+                    retry_s = backoff_retry_sec(psec);
                     enter_deep_sleep(retry_s);
+                } else {
+                    ESP_LOGI(TAG, "Wi-Fi unavailable; falling back to on-device photo slideshow");
                 }
-                retry_s = backoff_retry_sec(psec);
-                enter_deep_sleep(retry_s);
             }
-            if (photo_count() > 1) {
+            if (multi_photo) {
+                s_pull_fails = 0;
                 int cur_p = photo_get_active();
                 int nxt_p = photo_next(cur_p);
                 ESP_LOGI(TAG, "Photo auto-slideshow: %d -> %d (every %lu s)",
@@ -443,20 +456,29 @@ void app_main(void)
     if (!connect_shown) {
         show_connect_overlay();
     }
-    ESP_ERROR_CHECK(wifi_manager_start());
-    remember_network();
+    esp_err_t wifi_err = wifi_manager_start();
+    if (wifi_err != ESP_OK) {
+        ESP_LOGW(TAG, "Wi-Fi setup failed (%s); continuing with BLE-only mode", esp_err_to_name(wifi_err));
+    } else {
+        remember_network();
+    }
 
     ESP_LOGI(TAG, "Entering HTTP + BLE Setup/Push mode (idle sleep=%lu s)",
              (unsigned long)s_sleep_timeout_s);
     s_last_activity_us = esp_timer_get_time();
 
-    eink_http_callbacks_t cbs = {
-        .on_activity = on_activity,
-        .on_sleep_request = on_sleep_request,
-        .on_set_sleep_timeout = on_set_sleep_timeout,
-        .sleep_timeout_sec_ptr = &s_sleep_timeout_s,
-    };
-    ESP_ERROR_CHECK(eink_http_server_start(&cbs));
+    if (wifi_err == ESP_OK) {
+        eink_http_callbacks_t cbs = {
+            .on_activity = on_activity,
+            .on_sleep_request = on_sleep_request,
+            .on_set_sleep_timeout = on_set_sleep_timeout,
+            .sleep_timeout_sec_ptr = &s_sleep_timeout_s,
+        };
+        esp_err_t http_err = eink_http_server_start(&cbs);
+        if (http_err != ESP_OK) {
+            ESP_LOGW(TAG, "HTTP server failed (%s); continuing with BLE-only mode", esp_err_to_name(http_err));
+        }
+    }
 
     eink_ble_callbacks_t ble_cbs = {
         .on_activity = on_activity,
@@ -527,9 +549,12 @@ void app_main(void)
             on_activity();
         }
 
-        if (s_sleep_timeout_s > 0 && !wifi_manager_is_ap_mode()) {
+        uint32_t idle_limit_s = wifi_manager_is_ap_mode()
+                                    ? (s_sleep_timeout_s > 600 ? s_sleep_timeout_s : 600)
+                                    : s_sleep_timeout_s;
+        if (idle_limit_s > 0) {
             int64_t idle_s = (esp_timer_get_time() - s_last_activity_us) / 1000000;
-            if (idle_s >= (int64_t)s_sleep_timeout_s) {
+            if (idle_s >= (int64_t)idle_limit_s) {
                 enter_deep_sleep(sleep_for_active_slot(0));
             }
         }
