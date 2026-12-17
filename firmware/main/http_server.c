@@ -62,17 +62,20 @@ static esp_err_t status_get_handler(httpd_req_t *req)
     char ip[20];
     wifi_manager_get_ip(ip, sizeof(ip));
 
-    char json[384];
+    char json[416];
     snprintf(json, sizeof(json),
              "{\"model\":\"GDEH037E01\",\"width\":%d,\"height\":%d,"
              "\"battery_mv\":%d,\"battery_pct\":%d,"
              "\"rssi\":%d,\"ip\":\"%s\",\"ap_mode\":%s,"
              "\"uptime_s\":%lld,\"sleep_timeout_s\":%lu,"
+             "\"photo_sec\":%lu,\"cal_auto\":%s,"
              "\"modes\":[\"qual\",\"fast\",\"6color\",\"mono\"]}",
              EPD_WIDTH, EPD_HEIGHT,
              bat_mv, bat_pct,
              rssi, ip, wifi_manager_is_ap_mode() ? "true" : "false",
-             (long long)up, (unsigned long)st);
+             (long long)up, (unsigned long)st,
+             (unsigned long)wifi_pull_get_interval(),
+             calendar_active() ? "true" : "false");
 
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req, json);
@@ -305,7 +308,7 @@ static esp_err_t config_post_handler(httpd_req_t *req)
         reboot_needed = true;
     } else if (httpd_query_key_value(query, "pull_sec", pull_sec_str, sizeof(pull_sec_str)) == ESP_OK) {
         uint32_t psec = (uint32_t)strtoul(pull_sec_str, NULL, 10);
-        wifi_pull_save_config(NULL, psec);
+        wifi_pull_set_interval(psec);
     }
 
     if (httpd_query_key_value(query, "ssid", ssid, sizeof(ssid)) == ESP_OK && ssid[0] != '\0') {

@@ -642,13 +642,18 @@
       select,input,textarea { max-width:100%; }
       #fileInput { position:static; width:100%; height:auto; clip-path:none; }
     }
-    #timing { padding:14px 16px; border-bottom:1px solid var(--border); display:grid; gap:6px; background:var(--surface-2); }
-    #timing label { font-size:.84rem; font-weight:700; }
+    #timing { padding:12px 14px; border-bottom:1px solid var(--border); display:grid; gap:7px; background:var(--surface-2); }
+    .sched-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    #timing label { font-size:.82rem; font-weight:700; }
+    .sched-sync { font-size:.7rem; font-weight:600; color:var(--muted); }
+    .sched-sync[data-state="synced"] { color:var(--ok); }
     #timing select { font-weight:650; color:var(--accent); width:100%; }
-    #timing small, #holidayInfo, #timing details { font-size:.79rem; line-height:1.45; color:var(--muted); }
-    #timing summary { cursor:pointer; }
-    #timingList { display:grid; grid-template-columns:auto 1fr; gap:5px 8px; margin:8px 0 0; }
-    #timingList dd { text-align:right; margin:0; font-weight:600; color:var(--text); }
+    .sched-static { font-size:.8rem; font-weight:600; color:var(--text); background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:7px 10px; }
+    .sched-pills { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; margin-top:2px; }
+    .sched-pill { display:flex; flex-direction:column; gap:1px; padding:5px 6px; border-radius:7px; border:1px solid var(--border); background:var(--surface); font-size:.69rem; text-align:left; cursor:pointer; color:var(--muted); }
+    .sched-pill strong { font-size:.72rem; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .sched-pill.active { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+    #timing small, #holidayInfo { font-size:.76rem; line-height:1.4; color:var(--muted); }
     #liveTiming { color:var(--accent); white-space:normal; }
     .pill-row:has(.card-kind-btn) { display:grid; grid-template-columns:1fr 1fr; }
     #holidayInfo { display:grid; gap:4px; }
@@ -857,23 +862,28 @@
         </div>
 
         <div id="timing">
-          <label for="scheduleSelect" id="timingLabel">Photo interval</label>
+          <div class="sched-head">
+            <label for="scheduleSelect" id="timingLabel">Photo · Update schedule</label>
+            <span id="timingSync" class="sched-sync"></span>
+          </div>
           <select id="scheduleSelect" aria-describedby="timingNote">
-            <option value="0">Manual only</option>
-            <option value="300">Every 5 minutes</option>
+            <option value="0">Manual only (SW1)</option>
             <option value="900">Every 15 minutes</option>
             <option value="1800">Every 30 minutes</option>
             <option value="3600" selected>Every hour</option>
             <option value="7200">Every 2 hours</option>
-            <option value="10800">Every 3 hours</option>
             <option value="14400">Every 4 hours</option>
             <option value="21600">Every 6 hours</option>
             <option value="43200">Every 12 hours</option>
             <option value="86400">Every 24 hours</option>
-            <option value="midnight">Daily at midnight (HKT)</option>
           </select>
+          <select id="calScheduleSelect" aria-label="Calendar update schedule" hidden>
+            <option value="midnight" selected>Daily at midnight (HKT)</option>
+            <option value="0">Manual only (SW1)</option>
+          </select>
+          <div id="scheduleStatic" class="sched-static" hidden>Manual only (SW1) — no timer wakeups</div>
           <small id="timingNote" role="status"></small>
-          <details><summary>All schedules</summary><dl id="timingList"></dl></details>
+          <div id="timingSummary" class="sched-pills" aria-label="All 3 mode schedules"></div>
         </div>
         <div class="tabpanels">
           <!-- TAB 1: PHOTO STUDIO -->
@@ -2721,6 +2731,7 @@
         $("btnBleSaveCfg").classList.remove("primary");
         $("pairHint").textContent = "Disconnected. Hold SW1 for 2–3 seconds and choose Blu-Eink-3.7 to reconnect.";
         if (dlg.open) $("setupMessage").hidden = true;
+        updateTiming();
       });
       const server = await bleDevice.gatt.connect();
       const svc = await server.getPrimaryService(BLE_SVC_UUID);
@@ -2737,6 +2748,13 @@
         const status = await svc.getCharacteristic("4e490004-b5a3-f393-e0a9-e50e24dcca9e");
         const st = JSON.parse(textDec.decode(await status.readValue()));
         $("btnConnectBle").textContent = "Connected · " + st.bat_pct + "%";
+        if (typeof st.photo_sec === "number") intervals.photo = st.photo_sec;
+        if (typeof st.cal_auto === "boolean") {
+          intervals.calendar = st.cal_auto ? "midnight" : 0;
+          $("calAutoDaily").checked = st.cal_auto;
+        }
+        saveLocalSchedules();
+        updateTiming();
       } catch { /* Status is optional. */ }
       bleCtrlChr.addEventListener("characteristicvaluechanged", (e) => {
         const msg = textDec.decode(e.target.value);
@@ -2998,23 +3016,32 @@
         const doneMsg = await doneP;
         const sec = (Number(doneMsg.split(":")[1] || 0) / 1000).toFixed(1);
         let suffix = "";
-        if (activeTab === "card" && cardKind === "calendar" && params?.auto_daily_calendar && mode === "6color") {
-          const rawTitle = (params.event_title || "").trim();
-          const title = /^[\x20-\x7e]+$/.test(rawTitle) ? rawTitle.slice(0, 40) : "";
-          const targetMs = params.event_date ? Date.parse(params.event_date + "T00:00:00Z") : NaN;
-          const cal = {
-            epoch: Math.floor(Date.now() / 1000),
-            rotation: { portrait_180: 1, landscape: 2, landscape_180: 3 }[orientation] || 0,
-            accent: { black: 0, yellow: 2, blue: 5, green: 6 }[params.accent] ?? 3,
-            title,
-            target: Number.isFinite(targetMs) ? Math.floor(targetMs / 86400000) : 0,
-          };
-          try {
-            const calP = waitForBleNotify((m) => m === "CAL_OK", 5000);
-            await bleCtrlChr.writeValueWithResponse(textEnc.encode("CAL:" + JSON.stringify(cal)));
-            await calP;
-            suffix = " Daily midnight auto-update enabled.";
-          } catch { /* Older firmware ignores CAL: */ }
+        if (activeTab === "card" && cardKind === "calendar") {
+          if (params?.auto_daily_calendar && mode === "6color") {
+            const rawTitle = (params.event_title || "").trim();
+            const title = /^[\x20-\x7e]+$/.test(rawTitle) ? rawTitle.slice(0, 40) : "";
+            const targetMs = params.event_date ? Date.parse(params.event_date + "T00:00:00Z") : NaN;
+            const cal = {
+              epoch: Math.floor(Date.now() / 1000),
+              rotation: { portrait_180: 1, landscape: 2, landscape_180: 3 }[orientation] || 0,
+              accent: { black: 0, yellow: 2, blue: 5, green: 6 }[params.accent] ?? 3,
+              title,
+              target: Number.isFinite(targetMs) ? Math.floor(targetMs / 86400000) : 0,
+            };
+            try {
+              const calP = waitForBleNotify((m) => m === "CAL_OK", 5000);
+              await bleCtrlChr.writeValueWithResponse(textEnc.encode("CAL:" + JSON.stringify(cal)));
+              await calP;
+              suffix = " Daily midnight auto-update enabled.";
+            } catch { /* Older firmware ignores CAL: */ }
+          } else {
+            try {
+              const offP = waitForBleNotify((m) => m === "CAL_OFF_OK", 4000);
+              await bleCtrlChr.writeValueWithResponse(textEnc.encode("CAL_OFF"));
+              await offP;
+              suffix = " Manual update mode.";
+            } catch {}
+          }
         }
         if (slot === "photo") {
           saveThumbForCrc(crc32Hex(bytes), $("previewImg"));
@@ -3049,7 +3076,7 @@
       $("btnBleSaveCfg").disabled = true;
       try {
         await ensureBleConnected();
-        const sec = Number($("scheduleSelect").value) || 3600;
+        const sec = Number(intervals.photo) || 0;
         setToast("Saving settings on the display…");
         await Promise.all([
           waitForBleNotify(m => m === "SAVED", 8000),
@@ -3149,8 +3176,19 @@
     }
 
     const kinds = {photo:"Photo",playlist:"Photo slideshow",calendar:"Calendar",
-      todo:"To-do list",badge:"Name badge",memo:"Memo"};
+      todo:"To-do list",badge:"Badge",memo:"Memo"};
     const intervals = {photo:3600,playlist:1800,calendar:"midnight",todo:7200,badge:0,memo:14400};
+    try {
+      const savedSched = JSON.parse(localStorage.getItem("blu_eink_schedules_v1") || "null");
+      if (savedSched && typeof savedSched === "object") {
+        if (typeof savedSched.photo === "number") intervals.photo = savedSched.photo;
+        if (savedSched.calendar === "midnight" || savedSched.calendar === 0) intervals.calendar = savedSched.calendar;
+      }
+    } catch {}
+    function saveLocalSchedules() {
+      try { localStorage.setItem("blu_eink_schedules_v1", JSON.stringify({ photo: intervals.photo, calendar: intervals.calendar })); } catch {}
+    }
+    $("calAutoDaily").checked = intervals.calendar === "midnight";
     let publishedKind = "", savingTiming = false;
     const holidays = {};
     const hkFormatter = new Intl.DateTimeFormat("sv-SE", {
@@ -3165,37 +3203,92 @@
       }
       return "photo";
     }
+    function timingShort(value) {
+      if (value === "midnight") return "Midnight HKT";
+      const n = Number(value) || 0;
+      if (n === 0) return "Manual";
+      if (n % 3600 === 0) return `Every ${n / 3600}h`;
+      if (n % 60 === 0) return `Every ${n / 60}m`;
+      return `Every ${n}s`;
+    }
     function timingText(value) {
+      if (value === "midnight") return "Daily at midnight (HKT)";
+      if (Number(value) === 0) return "Manual only (SW1)";
       const option = Array.from($("scheduleSelect").options).find(o => o.value === String(value));
       return option?.textContent || ("Every " + value + " seconds");
     }
     function updateCalendarStatus() {
       const auto = $("calAutoDaily").checked;
       const crisp = $("cardMode").value === "6color";
-      const offline = auto && crisp && (!connected || intervals.calendar === "midnight");
-      $("calendarStatus").textContent = !auto ? "Single image" :
-        !crisp ? "Select 6-Color Crisp for offline midnight updates." :
-        offline ? "Updates daily at Hong Kong midnight, even with the PC and phone off." :
-        "PC required. For offline updates, select Daily at midnight (HKT).";
+      $("calendarStatus").textContent = !auto ? "Manual only — updates when you send or press SW1." :
+        !crisp ? "Select 6-Color Crisp for offline midnight auto-updates." :
+        "Updates daily at Hong Kong midnight (00:00 HKT), even with PC and phone off.";
     }
-    for (const id of ["calAutoDaily", "cardMode"]) $(id).addEventListener("change", updateCalendarStatus);
+    $("cardMode").addEventListener("change", updateCalendarStatus);
+    $("calAutoDaily").addEventListener("change", async () => {
+      const auto = $("calAutoDaily").checked;
+      intervals.calendar = auto ? "midnight" : 0;
+      saveLocalSchedules();
+      await applyScheduleChange("calendar", intervals.calendar);
+    });
     function updateTiming() {
       updateCalendarStatus();
       const kind = timingKind();
+      const isBle = !!(bleDevice?.gatt?.connected && bleCtrlChr);
       const select = $("scheduleSelect");
-      $("timing").hidden = !connected;
-      $("timingLabel").textContent = kinds[kind] + " · Update schedule";
-      select.value = String(intervals[kind]);
-      if (!select.value) select.add(new Option(timingText(intervals[kind]),String(intervals[kind]),false,true));
-      select.disabled = savingTiming || !connected;
-      $("timingNote").textContent = !connected ? "Connect Studio to change the schedule" :
-        intervals[kind] === 0 ? "Press SW1 to update" :
-        publishedKind === kind ? "Applies at the next device check" : "Saved for " + kinds[kind];
-      $("timingList").replaceChildren(...Object.entries(kinds).flatMap(([key,name]) => {
-        const dt = document.createElement("dt"), dd = document.createElement("dd");
-        dt.textContent = name;
-        dd.textContent = timingText(intervals[key]);
-        return [dt,dd];
+      const calSel = $("calScheduleSelect");
+      const statBox = $("scheduleStatic");
+      $("timing").hidden = false;
+      $("timingLabel").textContent = (kinds[kind] || "Photo") + " · Update schedule";
+      const syncEl = $("timingSync");
+      syncEl.textContent = isBle ? "BLE synced" : connected ? "Wi-Fi synced" : "Device offline";
+      syncEl.dataset.state = (isBle || connected) ? "synced" : "";
+
+      if (kind === "badge") {
+        select.hidden = true;
+        calSel.hidden = true;
+        statBox.hidden = false;
+        $("timingNote").textContent = "Badge is static and never wakes on a timer, maximizing battery life.";
+      } else if (kind === "calendar") {
+        select.hidden = true;
+        statBox.hidden = true;
+        calSel.hidden = false;
+        calSel.value = intervals.calendar === "midnight" ? "midnight" : "0";
+        calSel.disabled = savingTiming;
+        $("calAutoDaily").checked = intervals.calendar === "midnight";
+        $("timingNote").textContent = intervals.calendar === "midnight"
+          ? "Independent from Photo: wakes at 00:00 HKT daily (offline, no PC needed)."
+          : "Manual only — Calendar stays on screen until you update it.";
+      } else {
+        calSel.hidden = true;
+        statBox.hidden = true;
+        select.hidden = false;
+        const val = String(intervals[kind] ?? intervals.photo);
+        select.value = val;
+        if (!select.value) select.add(new Option(timingText(val), val, false, true));
+        select.disabled = savingTiming;
+        const nVal = Number(val) || 0;
+        $("timingNote").textContent = nVal === 0
+          ? "Manual only — double-click SW1 to cycle saved photos."
+          : "Auto-cycles your saved on-device photos offline (or pulls from Studio if Wi-Fi Pull is set).";
+      }
+
+      const summary = $("timingSummary");
+      const modes = [
+        { key: "photo", label: "1 · Photo", val: timingShort(intervals.photo) },
+        { key: "badge", label: "2 · Badge", val: "Manual" },
+        { key: "calendar", label: "3 · Calendar", val: timingShort(intervals.calendar) },
+      ];
+      const curSlot = currentSlot();
+      summary.replaceChildren(...modes.map(m => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "sched-pill" + (curSlot === m.key ? " active" : "");
+        b.innerHTML = `<span>${m.label}</span><strong>${m.val}</strong>`;
+        b.addEventListener("click", () => {
+          document.querySelector(`[data-mode-nav="${m.key}"]`)?.click();
+        });
+        return b;
       }));
       $("liveTiming").hidden = !connected || !publishedKind;
       if (publishedKind) $("liveTiming").textContent = "Wi-Fi · "+kinds[publishedKind]+" · "+timingText(intervals[publishedKind]);
@@ -3265,21 +3358,57 @@
       if (activeTab === "card") schedulePreview(0);
     }, 30000);
 
-    // Schedule & Pull Behavior controls
-    $("scheduleSelect").addEventListener("change", async () => {
-      const kind = timingKind(), value = $("scheduleSelect").value;
+    // Schedule & Pull Behavior controls (works over BLE, Wi-Fi Studio, or offline)
+    async function applyScheduleChange(kind, value) {
       savingTiming = true;
       $("scheduleSelect").disabled = true;
+      $("calScheduleSelect").disabled = true;
       try {
-        const res = await studioFetch("/api/schedule", {
-          method:"POST",headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({kind, sleep_sec:value})
-        });
-        if (!res.ok) throw new Error("Could not save interval");
-        Object.assign(intervals,(await res.json()).config.intervals);
-        setToast(kinds[kind]+" · "+timingText(intervals[kind]),"ok");
-      } catch(e) { setToast(e.message,"err"); }
-      finally { savingTiming=false; updateTiming(); }
+        if (kind === "calendar") {
+          intervals.calendar = value === "midnight" ? "midnight" : 0;
+          $("calAutoDaily").checked = intervals.calendar === "midnight";
+        } else {
+          const n = Number(value) || 0;
+          intervals[kind] = n;
+          if (kind === "photo") intervals.photo = n;
+        }
+        saveLocalSchedules();
+        let synced = false;
+        if (bleDevice?.gatt?.connected && bleCtrlChr) {
+          if (kind === "photo") {
+            const okP = waitForBleNotify((m) => m.startsWith("INTERVAL_OK:"), 5000);
+            await bleCtrlChr.writeValueWithResponse(textEnc.encode(`INTERVAL:${intervals.photo}`));
+            await okP;
+            synced = true;
+          } else if (kind === "calendar" && intervals.calendar === 0) {
+            const okP = waitForBleNotify((m) => m === "CAL_OFF_OK", 5000);
+            await bleCtrlChr.writeValueWithResponse(textEnc.encode("CAL_OFF"));
+            await okP;
+            synced = true;
+          }
+        }
+        if (connected) {
+          const res = await studioFetch("/api/schedule", {
+            method:"POST",headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({kind, sleep_sec:value})
+          });
+          if (!res.ok) throw new Error("Could not save interval");
+          Object.assign(intervals,(await res.json()).config.intervals);
+          synced = true;
+        }
+        if (kind === "calendar" && intervals.calendar === "midnight" && !connected) {
+          setToast("Calendar set to Midnight HKT — click Send to Calendar (BLE) to activate.", "ok");
+        } else {
+          setToast(`${kinds[kind] || "Schedule"} · ${timingText(intervals[kind])}${synced ? " (saved on display)" : ""}`, "ok");
+        }
+      } catch(e) { setToast(e.message, "err"); }
+      finally { savingTiming = false; updateTiming(); }
+    }
+    $("scheduleSelect").addEventListener("change", () => {
+      applyScheduleChange(timingKind(), $("scheduleSelect").value);
+    });
+    $("calScheduleSelect").addEventListener("change", () => {
+      applyScheduleChange("calendar", $("calScheduleSelect").value);
     });
 
     $("pullSourceSelect").addEventListener("change", async () => {
@@ -3428,7 +3557,6 @@
       for (const id of ["btnShowActive","btnSend","btnSaveGallery","tab-gallery","deviceStateChip"])
         $(id).hidden = !online;
       updateTiming();
-      $("calAutoDaily").closest("label").hidden = !online;
       taskControls();
       $("directControls").hidden = $("wifiClear").hidden = !online;
       $("portField").hidden = !standalone;

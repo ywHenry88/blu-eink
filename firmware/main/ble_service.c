@@ -170,9 +170,11 @@ static void build_status_json(char *out, size_t len)
     char ip[20];
     wifi_manager_get_ip(ip, sizeof(ip));
     snprintf(out, len,
-             "{\"model\":\"GDEH037E01\",\"bat_mv\":%d,\"bat_pct\":%d,\"rssi\":%d,\"ip\":\"%s\",\"slot\":\"%s\",\"photo\":%d,\"photos\":%d}",
+             "{\"model\":\"GDEH037E01\",\"bat_mv\":%d,\"bat_pct\":%d,\"rssi\":%d,\"ip\":\"%s\",\"slot\":\"%s\",\"photo\":%d,\"photos\":%d,\"photo_sec\":%lu,\"cal_auto\":%s}",
              bat_mv, bat_pct, rssi, ip, slot_name(slot_get_active()),
-             photo_get_active(), photo_count());
+             photo_get_active(), photo_count(),
+             (unsigned long)wifi_pull_get_interval(),
+             calendar_active() ? "true" : "false");
 }
 
 static void handle_ctrl_command(const char *cmd)
@@ -277,7 +279,7 @@ static void handle_ctrl_command(const char *cmd)
             ble_notify_str("ERR:NO_MEM");
         }
     } else if (strcmp(cmd, "STATUS") == 0) {
-        char json[192];
+        char json[256];
         build_status_json(json, sizeof(json));
         ble_notify_str(json);
     } else if (strcmp(cmd, "SLEEP") == 0) {
@@ -362,6 +364,19 @@ static void handle_ctrl_command(const char *cmd)
         calendar_accept(opts);
         cJSON_Delete(opts);
         ble_notify_str(calendar_active() ? "CAL_OK" : "ERR:BAD_CAL");
+    } else if (strcmp(cmd, "CAL_OFF") == 0) {
+        calendar_stop();
+        ble_notify_str("CAL_OFF_OK");
+    } else if (strncmp(cmd, "INTERVAL:", 9) == 0) {
+        uint32_t sec = (uint32_t)strtoul(cmd + 9, NULL, 10);
+        if (sec > 0 && sec < 60) sec = 60;
+        if (wifi_pull_set_interval(sec) == ESP_OK) {
+            char resp[32];
+            snprintf(resp, sizeof(resp), "INTERVAL_OK:%lu", (unsigned long)sec);
+            ble_notify_str(resp);
+        } else {
+            ble_notify_str("ERR:NVS");
+        }
     } else if (strncmp(cmd, "CONFIG:", 7) == 0) {
         /* Format: CONFIG:<ssid>\t<pass>\t<pull_url>\t<pull_sec> */
         char copy[320];
@@ -421,7 +436,7 @@ static int gatt_access_cb(uint16_t conn_handle, uint16_t attr_handle,
     }
 
     if (ble_uuid_cmp(uuid, &s_stat_uuid.u) == 0 && ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
-        char json[192];
+        char json[256];
         build_status_json(json, sizeof(json));
         int rc = os_mbuf_append(ctxt->om, json, strlen(json));
         return rc == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;

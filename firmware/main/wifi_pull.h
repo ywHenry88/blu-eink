@@ -13,12 +13,17 @@
 bool wifi_pull_get_url(char *buf, size_t len);
 
 /**
- * Save pull server URL and optional interval (seconds) to NVS.
+ * Save pull server URL and optional interval (seconds; 0 = manual) to NVS.
  */
 esp_err_t wifi_pull_save_config(const char *url, uint32_t interval_sec);
 
 /**
- * Get configured pull interval in seconds (from NVS or Kconfig default).
+ * Save Photo auto-update / slideshow interval (seconds; 0 = manual) to NVS.
+ */
+esp_err_t wifi_pull_set_interval(uint32_t interval_sec);
+
+/**
+ * Get configured Photo interval in seconds (0 = manual, from NVS or Kconfig default).
  */
 uint32_t wifi_pull_get_interval(void);
 

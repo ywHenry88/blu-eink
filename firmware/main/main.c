@@ -38,8 +38,6 @@ static volatile bool     s_sleep_requested  = false;
 static uint32_t          s_sleep_timeout_s  = CONFIG_EINK_IDLE_SLEEP_SEC;
 
 static RTC_DATA_ATTR status_info_t status;
-static RTC_DATA_ATTR bool schedule_known;
-static RTC_DATA_ATTR int64_t wake_at;
 static RTC_DATA_ATTR uint8_t s_pull_fails;
 
 static void on_activity(void)      { s_last_activity_us = esp_timer_get_time(); }
@@ -157,30 +155,29 @@ static uint32_t backoff_retry_sec(uint32_t normal_interval_s)
     return base;
 }
 
-static void remember_schedule(uint32_t seconds)
-{
-    schedule_known = true;
-    status.interval = seconds;
-    wake_at = seconds ? (int64_t)time(NULL) + seconds : 0;
-}
-
 static uint32_t sleep_for_active_slot(uint32_t retry_s)
 {
     display_slot_t active = slot_get_active();
-    if (active == SLOT_CALENDAR && calendar_active()) {
+    if (active == SLOT_CALENDAR) {
+        if (!calendar_active()) return 0;
         time_t now = time(NULL);
-        uint32_t sec = now >= 1735689600 ? calendar_until_midnight(now) + 5 : 3600;
-        remember_schedule(sec);
-        return sec;
+        return now >= 1735689600 ? calendar_until_midnight(now) + 5 : 3600;
     }
-    if (active == SLOT_PHOTO && status.pull) {
-        if (retry_s > 0) return retry_s;
-        if (!status.interval) return 0;
-        int64_t rem = wake_at - (int64_t)time(NULL);
-        if (rem <= 0) return status.interval;
-        return rem > status.interval ? status.interval : (uint32_t)rem;
+    if (active == SLOT_PHOTO) {
+        uint32_t psec = wifi_pull_get_interval();
+        if (psec == 0) return 0;
+        char tmp[8];
+        bool has_pull = wifi_pull_get_url(tmp, sizeof(tmp));
+        if (has_pull) {
+            return retry_s > 0 ? retry_s : psec;
+        }
+        /* Standalone multi-photo album: auto-cycle on-device photos offline */
+        if (photo_count() > 1) {
+            return psec;
+        }
+        return 0;
     }
-    /* Badge mode (or manual Photo without pull URL): sleep indefinitely until SW1 */
+    /* Badge mode: always static/manual (SW1 to wake) */
     return 0;
 }
 
@@ -202,9 +199,13 @@ static bool show_status(bool setup)
         return false;
     }
     char pull_tmp[8];
+    display_slot_t active = slot_get_active();
     status.setup = setup;
-    status.pull = (slot_get_active() == SLOT_PHOTO && wifi_pull_get_url(pull_tmp, sizeof(pull_tmp)));
-    status.calendar = (slot_get_active() == SLOT_CALENDAR && calendar_active());
+    status.cal_auto = calendar_active();
+    status.calendar = (active == SLOT_CALENDAR && status.cal_auto);
+    status.photo_sec = wifi_pull_get_interval();
+    status.pull = (active == SLOT_PHOTO) && (wifi_pull_get_url(pull_tmp, sizeof(pull_tmp)) || photo_count() > 1);
+    status.interval = (active == SLOT_PHOTO) ? status.photo_sec : 0;
     status.mv = battery_read_mv();
     status.percent = battery_mv_to_pct(status.mv);
     strlcpy(status.studio, wifi_pull_last_studio(), sizeof(status.studio));
@@ -329,9 +330,9 @@ void app_main(void)
     char pull_url[192] = { 0 };
     bool has_pull_url = wifi_pull_get_url(pull_url, sizeof(pull_url));
     uint32_t retry_s = 0;
-    status.pull = has_pull_url;
+    status.pull = has_pull_url || (photo_count() > 1);
     status.calendar = (slot_get_active() == SLOT_CALENDAR && calendar_active());
-    if (!schedule_known) remember_schedule(wifi_pull_get_interval());
+    status.interval = wifi_pull_get_interval();
 
     /* Interactive To-Do wake path */
     if (wake_cause == ESP_SLEEP_WAKEUP_EXT0 && todo_visible() && !setup_hold && !status_hold) {
@@ -389,32 +390,51 @@ void app_main(void)
         enter_deep_sleep(sleep_for_active_slot(0));
     }
 
-    /* 3. Timer wakeup: refresh Calendar at midnight OR pull latest Photo */
+    /* 3. Timer wakeup: each mode follows its own independent schedule */
     if (wake_cause == ESP_SLEEP_WAKEUP_TIMER) {
-        if (wifi_manager_start() == ESP_OK) remember_network();
         display_slot_t active = slot_get_active();
 
         if (active == SLOT_CALENDAR && calendar_active()) {
+            if (wifi_manager_start() == ESP_OK) remember_network();
             if (hal_epd_lock(true)) {
                 calendar_offline(wifi_manager_is_connected());
                 hal_epd_unlock();
             }
             enter_deep_sleep(sleep_for_active_slot(0));
         }
-        if (active == SLOT_PHOTO && has_pull_url && wifi_manager_is_connected()) {
-            uint32_t next_sleep_s = wifi_pull_get_interval();
-            int64_t started = esp_timer_get_time();
-            esp_err_t err = wifi_pull_run_once(false, &next_sleep_s);
-            if (err == ESP_OK) {
-                s_pull_fails = 0;
-                remember_schedule(next_sleep_s);
-                if (wake_at) wake_at -= (esp_timer_get_time() - started) / 1000000;
-                enter_deep_sleep(sleep_for_active_slot(0));
+        if (active == SLOT_PHOTO) {
+            uint32_t psec = wifi_pull_get_interval();
+            if (psec == 0) {
+                enter_deep_sleep(0);
             }
-            retry_s = backoff_retry_sec(next_sleep_s);
-            ESP_LOGW(TAG, "Scheduled pull failed (%s); retry in %lu s",
-                     esp_err_to_name(err), (unsigned long)retry_s);
-            enter_deep_sleep(retry_s);
+            if (has_pull_url) {
+                if (wifi_manager_start() == ESP_OK) remember_network();
+                if (wifi_manager_is_connected()) {
+                    uint32_t next_sleep_s = psec;
+                    esp_err_t err = wifi_pull_run_once(false, &next_sleep_s);
+                    if (err == ESP_OK) {
+                        s_pull_fails = 0;
+                        enter_deep_sleep(next_sleep_s);
+                    }
+                    retry_s = backoff_retry_sec(next_sleep_s);
+                    ESP_LOGW(TAG, "Scheduled pull failed (%s); retry in %lu s",
+                             esp_err_to_name(err), (unsigned long)retry_s);
+                    enter_deep_sleep(retry_s);
+                }
+                retry_s = backoff_retry_sec(psec);
+                enter_deep_sleep(retry_s);
+            }
+            if (photo_count() > 1) {
+                int cur_p = photo_get_active();
+                int nxt_p = photo_next(cur_p);
+                ESP_LOGI(TAG, "Photo auto-slideshow: %d -> %d (every %lu s)",
+                         cur_p, nxt_p, (unsigned long)psec);
+                if (hal_epd_lock(true)) {
+                    photo_display(nxt_p);
+                    hal_epd_unlock();
+                }
+                enter_deep_sleep(psec);
+            }
         }
         enter_deep_sleep(sleep_for_active_slot(0));
     }

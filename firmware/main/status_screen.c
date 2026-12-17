@@ -156,97 +156,106 @@ void status_render(uint8_t *f, const status_info_t *s)
     memset(f, 0x11, STATUS_BYTES);
 
     /* Header */
-    rect(f, 0, 0, 480, 52, BLUE);
-    draw(f, &value, 24, 12, "Device status", WHITE);
-    right(f, &label, 456, 15, "BLU-EINK", WHITE);
+    rect(f, 0, 0, 480, 44, BLUE);
+    draw(f, &value, 24, 8, "Device status", WHITE);
+    right(f, &label, 456, 11, "BLU-EINK", WHITE);
 
     /* Battery percentage + compact bar */
     bool valid = s->percent >= 0 && s->percent <= 100 && s->mv > 0;
     bool low = valid && s->percent <= 20;
     int ink = low ? RED : BLACK;
-    draw(f, &label, 24, 62, low ? "LOW BATTERY" : "BATTERY", ink);
+    draw(f, &label, 24, 50, low ? "LOW BATTERY" : "BATTERY", ink);
     if (valid) snprintf(buf, sizeof(buf), "%d%%", s->percent);
     else strcpy(buf, "--");
-    draw(f, &large, 18, 78, buf, ink);
+    draw(f, &large, 18, 62, buf, ink);
 
     if (valid) {
         int cv = (s->mv + 5) / 10;
         snprintf(buf, sizeof(buf), "%d.%02d V", cv / 100, cv % 100);
     } else strcpy(buf, "No reading");
-    right(f, &value, 456, 88, buf, BLACK);
+    right(f, &value, 456, 64, buf, BLACK);
 
-    rect(f, 260, 134, 186, 44, ink);
-    rect(f, 264, 138, 178, 36, WHITE);
-    rect(f, 446, 146, 10, 20, ink);
+    rect(f, 260, 104, 186, 36, ink);
+    rect(f, 264, 108, 178, 28, WHITE);
+    rect(f, 446, 114, 10, 16, ink);
     if (valid) {
         for (int i = 0; i < 10; ++i) {
             int fill = s->percent - i * 10;
             if (fill <= 0) break;
-            rect(f, 268 + 17 * i, 142, fill >= 10 ? 14 : (14 * fill + 5) / 10, 28, low ? RED : GREEN);
+            rect(f, 268 + 17 * i, 112, fill >= 10 ? 14 : (14 * fill + 5) / 10, 20, low ? RED : GREEN);
         }
     }
 
-    /* Connection & Auto-wake */
-    rect(f, 24, 198, 432, 2, BLUE);
-    draw(f, &value, 24, 208, "Wi-Fi", BLACK);
+    /* Wi-Fi & IP */
+    rect(f, 24, 166, 432, 2, BLUE);
+    draw(f, &value, 24, 172, "Wi-Fi", BLACK);
     if (s->rssi < 0) {
         snprintf(buf, sizeof(buf), "%d dBm", s->rssi);
-        right(f, &value, 394, 208, buf, BLACK);
+        right(f, &value, 394, 172, buf, BLACK);
         int bars = 1 + (s->rssi >= -80) + (s->rssi >= -70) + (s->rssi >= -60);
         for (int i = 0; i < 4; ++i) {
-            rect(f, 410 + 12 * i, 231 - 6 * i, 9, 6 + 6 * i, i < bars ? BLUE : BLACK);
-            if (i >= bars) rect(f, 412 + 12 * i, 233 - 6 * i, 5, 2 + 6 * i, WHITE);
+            rect(f, 410 + 12 * i, 195 - 6 * i, 9, 6 + 6 * i, i < bars ? BLUE : BLACK);
+            if (i >= bars) rect(f, 412 + 12 * i, 197 - 6 * i, 5, 2 + 6 * i, WHITE);
         }
     } else {
-        right(f, &value, 456, 208, "Unknown", BLACK);
+        right(f, &value, 456, 172, "Unknown", BLACK);
     }
 
-    draw(f, &value, 24, 242, "IP", BLACK);
-    right(f, &value, 456, 242, s->ip[0] ? s->ip : "Unknown", BLACK);
+    draw(f, &value, 24, 202, "IP", BLACK);
+    right(f, &value, 456, 202, s->ip[0] ? s->ip : "Unknown", BLACK);
 
-    draw(f, &value, 24, 276, "Auto-wake", BLACK);
-    if (s->calendar) strcpy(buf, "Midnight HKT");
-    else if (!s->pull || !s->interval) strcpy(buf, "Off");
-    else if (s->interval % 3600 == 0)
-        snprintf(buf, sizeof(buf), "%lu h", (unsigned long)(s->interval / 3600));
-    else if (s->interval % 60 == 0)
-        snprintf(buf, sizeof(buf), "%lu min", (unsigned long)(s->interval / 60));
-    else snprintf(buf, sizeof(buf), "%lu s", (unsigned long)s->interval);
-    right(f, &value, 456, 276, buf, BLACK);
+    /* 3-Mode Update Strategy */
+    rect(f, 24, 236, 432, 2, BLUE);
+    draw(f, &label, 24, 242, "UPDATE STRATEGY", BLUE);
+
+    draw(f, &value, 24, 268, "1. Photo", BLUE);
+    if (!s->photo_sec) strcpy(buf, "Manual SW1");
+    else if (s->photo_sec % 3600 == 0)
+        snprintf(buf, sizeof(buf), "Every %lu h", (unsigned long)(s->photo_sec / 3600));
+    else if (s->photo_sec % 60 == 0)
+        snprintf(buf, sizeof(buf), "Every %lu min", (unsigned long)(s->photo_sec / 60));
+    else snprintf(buf, sizeof(buf), "Every %lu s", (unsigned long)s->photo_sec);
+    right(f, &value, 456, 268, buf, BLACK);
+
+    draw(f, &value, 24, 298, "2. Badge", BLUE);
+    right(f, &value, 456, 298, "Manual SW1", BLACK);
+
+    draw(f, &value, 24, 328, "3. Calendar", BLUE);
+    right(f, &value, 456, 328, s->cal_auto ? "Midnight HKT" : "Manual SW1", BLACK);
 
     /* SW1 & SW2 Button Cheat Sheet */
-    rect(f, 24, 314, 432, 2, BLUE);
-    draw(f, &label, 24, 324, "BUTTON GUIDE", BLUE);
+    rect(f, 24, 362, 432, 2, BLUE);
+    draw(f, &label, 24, 368, "BUTTON GUIDE", BLUE);
 
-    draw(f, &value, 24, 354, "SW1 Tap", BLUE);
-    right(f, &value, 456, 354, "Switch mode", BLACK);
+    draw(f, &value, 24, 394, "SW1 Tap", BLUE);
+    right(f, &value, 456, 394, "Switch mode", BLACK);
 
-    draw(f, &value, 24, 388, "SW1 2x Tap", BLUE);
-    right(f, &value, 456, 388, "Next photo", BLACK);
+    draw(f, &value, 24, 424, "SW1 2x Tap", BLUE);
+    right(f, &value, 456, 424, "Next photo", BLACK);
 
-    draw(f, &value, 24, 422, "SW1 Hold 2s", BLUE);
-    right(f, &value, 456, 422, "Connect - Update", BLACK);
+    draw(f, &value, 24, 454, "SW1 Hold 2s", BLUE);
+    right(f, &value, 456, 454, "Connect - Update", BLACK);
 
-    draw(f, &value, 24, 456, "SW1 Hold 5s", BLUE);
-    right(f, &value, 456, 456, "Device status", BLACK);
+    draw(f, &value, 24, 484, "SW1 Hold 5s", BLUE);
+    right(f, &value, 456, 484, "Device status", BLACK);
 
-    draw(f, &value, 24, 490, "SW2 Press", RED);
-    right(f, &value, 456, 490, "Reset - Connect", BLACK);
+    draw(f, &value, 24, 514, "SW2 Press", RED);
+    right(f, &value, 456, 514, "Reset - Connect", BLACK);
 
     /* GitHub Pages Web Studio QR Code (116x116 px) */
-    rect(f, 24, 528, 432, 2, BLACK);
-    draw(f, &label, 24, 544, "WEB STUDIO", BLUE);
-    draw(f, &value, 24, 578, "Scan QR to open", BLACK);
-    draw(f, &value, 24, 612, "Blu-Eink Studio", BLACK);
-    draw_qr(f, 340, 540, 4, BLACK);
+    rect(f, 24, 548, 432, 2, BLACK);
+    draw(f, &label, 24, 562, "WEB STUDIO", BLUE);
+    draw(f, &value, 24, 596, "Scan QR to open", BLACK);
+    draw(f, &value, 24, 630, "Blu-Eink Studio", BLACK);
+    draw_qr(f, 340, 556, 4, BLACK);
 
     /* Footer */
-    rect(f, 0, 668, 480, 52, BLACK);
+    rect(f, 0, 678, 480, 42, BLACK);
     bool has_any = slot_has(SLOT_PHOTO) || slot_has(SLOT_BADGE) || slot_has(SLOT_CALENDAR);
     const char *hint = has_any ? "Tap SW1 to return" :
                        s->pull ? "Tap SW1 for latest" :
                        s->setup ? "Connect mode active" : "Hold SW1 2s to connect";
-    draw(f, &value, (480 - width(&value, hint)) / 2, 680, hint, WHITE);
+    draw(f, &value, (480 - width(&value, hint)) / 2, 685, hint, WHITE);
 }
 
 /* --- Fast B&W Connect / Update Overlay (~1.5 s mono refresh) --- */

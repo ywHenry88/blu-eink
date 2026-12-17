@@ -10,9 +10,11 @@ typedef struct {
     char ip[16];
     char studio[22];
     uint32_t interval;
+    uint32_t photo_sec;
     bool pull;
     bool setup;
     bool calendar;
+    bool cal_auto;
 } status_info_t;
 
 #define STATUS_BYTES       (480 * 720 / 2)

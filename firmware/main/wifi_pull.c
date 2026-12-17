@@ -66,11 +66,26 @@ uint32_t wifi_pull_get_interval(void)
         nvs_get_u32(nvs, "pull_sec", &val);
         nvs_close(nvs);
     }
-    return val < 30 ? 30 : val;
+    if (val == 0) return 0;
+    return val < 60 ? 60 : val;
+}
+
+esp_err_t wifi_pull_set_interval(uint32_t interval_sec)
+{
+    if (interval_sec > 0 && interval_sec < 60) interval_sec = 60;
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &nvs);
+    if (err != ESP_OK) return err;
+    err = nvs_set_u32(nvs, "pull_sec", interval_sec);
+    if (err == ESP_OK) err = nvs_commit(nvs);
+    nvs_close(nvs);
+    ESP_LOGI(TAG, "Photo interval saved: %lu s", (unsigned long)interval_sec);
+    return err;
 }
 
 esp_err_t wifi_pull_save_config(const char *url, uint32_t interval_sec)
 {
+    if (interval_sec > 0 && interval_sec < 60) interval_sec = 60;
     nvs_handle_t nvs;
     esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &nvs);
     if (err != ESP_OK) return err;
@@ -78,7 +93,7 @@ esp_err_t wifi_pull_save_config(const char *url, uint32_t interval_sec)
     if (url != NULL) {
         err = nvs_set_str(nvs, "pull_url", url);
     }
-    if (err == ESP_OK && interval_sec >= 30) {
+    if (err == ESP_OK) {
         err = nvs_set_u32(nvs, "pull_sec", interval_sec);
     }
     if (err == ESP_OK) {
