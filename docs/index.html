@@ -386,17 +386,37 @@
     }
 
     .mode-nav-pills button {
+      position: relative;
       flex-direction: column;
-      gap: 5px;
-      padding: 10px 6px;
-      min-height: 62px;
+      gap: 4px;
+      padding: 10px 6px 9px;
+      min-height: 60px;
       border-radius: var(--radius-md);
       background: var(--surface);
       border: 1.5px solid var(--border);
       color: var(--muted);
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 700;
       box-shadow: var(--shadow-xs);
+    }
+    .mode-nav-pills button .slot-num {
+      position: absolute;
+      top: 5px;
+      right: 6px;
+      font-size: 9.5px;
+      font-weight: 800;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--surface-2);
+      color: var(--subtle);
+      display: grid;
+      place-items: center;
+      line-height: 1;
+    }
+    .mode-nav-pills button.is-active .slot-num {
+      background: var(--accent);
+      color: #fffdf9;
     }
     .mode-nav-pills button:hover:not(:disabled) {
       border-color: var(--border-strong);
@@ -412,32 +432,20 @@
     .mode-nav-pills button .ico { width: 20px; height: 20px; }
 
     .mode-subbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
+      display: block;
       padding-top: 8px;
       border-top: 1px solid var(--border);
-      flex-wrap: wrap;
-    }
-    .mode-subbar > span {
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--subtle);
     }
     .mode-subbar-links {
-      display: flex;
-      align-items: center;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 6px;
-      flex-wrap: wrap;
     }
     .mode-subbar-links button {
-      padding: 4px 10px;
-      min-height: 28px;
+      padding: 6px 8px;
+      min-height: 32px;
       font-size: 12px;
-      border-radius: var(--radius-pill);
+      border-radius: var(--radius-sm);
       background: var(--surface);
       border: 1px solid var(--border);
       color: var(--muted);
@@ -506,15 +514,109 @@
       line-height: 1.38;
     }
     .sched-pills {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px 10px;
-      font-size: 11px;
-      color: var(--subtle);
-      padding-top: 6px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+      padding-top: 8px;
       border-top: 1px dashed var(--border-strong);
     }
-    .sched-pills strong { color: var(--text); font-weight: 600; }
+    .sched-pill {
+      position: relative;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 8px 4px 7px;
+      min-height: 54px;
+      border-radius: 11px;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      color: var(--muted);
+      box-shadow: var(--shadow-xs);
+    }
+    .sched-pill:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      color: var(--text);
+      background: #fff;
+    }
+    .sched-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .sched-pill-top {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .sched-pill-num {
+      font-size: 9.5px;
+      font-weight: 800;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--surface-2);
+      color: var(--subtle);
+      display: grid;
+      place-items: center;
+      line-height: 1;
+    }
+    .sched-pill.active .sched-pill-num {
+      background: var(--accent);
+      color: #fffdf9;
+    }
+    .sched-pill strong {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+    .sched-pill.active strong { color: var(--accent); }
+
+    /* Compact 2-col quick bar & 5-col graphic preset grid */
+    .quick-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: end;
+    }
+    .rotate-btns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+    .rotate-btns button {
+      min-width: 42px;
+      padding: 0 8px;
+      min-height: 36px;
+    }
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .preset-grid .preset-btn {
+      flex-direction: column;
+      gap: 4px;
+      padding: 7px 2px 6px;
+      min-height: 50px;
+      border-radius: 10px;
+      font-size: 10.5px;
+      font-weight: 700;
+      background: var(--surface-2);
+      border: 1.5px solid transparent;
+      color: var(--muted);
+    }
+    .preset-grid .preset-btn .ico { width: 16px; height: 16px; }
+    .preset-grid .preset-btn.active-pill {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
 
     /* Panel Body */
     .panel-inner {
@@ -1135,22 +1237,139 @@
       padding: 6px 10px;
     }
 
-    /* Compact SW1 Hardware Guide */
+    /* Compact SW1 Hardware Guide (4-col graphic grid) */
     .sw1-guide {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .sw1-item {
       display: flex;
+      flex-direction: column;
       align-items: center;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 6px 12px;
-      font-size: 11.5px;
-      color: var(--muted);
+      text-align: center;
+      gap: 3px;
+      padding: 7px 5px;
       background: var(--surface-2);
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
-      padding: 7px 12px;
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.25;
     }
-    .sw1-guide strong { color: var(--text); font-weight: 700; }
-    .sw1-guide .sep { color: var(--border-strong); }
+    .sw1-key {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 10.5px;
+      font-weight: 800;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 1px 7px;
+      border-radius: var(--radius-pill);
+    }
+
+    /* Blocking Pop-up Progress Modal (E-Ink Working / Upload / Download) */
+    body.is-busy {
+      overflow: hidden;
+      touch-action: none;
+    }
+    .busy-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: rgba(34, 29, 24, 0.44);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      animation: busyFadeIn 150ms ease;
+    }
+    @keyframes busyFadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    .busy-card {
+      width: min(340px, 100%);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px 22px 22px;
+      box-shadow: 0 24px 64px rgba(34, 29, 24, 0.28);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 12px;
+    }
+    .busy-icon-ring {
+      width: 54px;
+      height: 54px;
+      border-radius: 16px;
+      background: var(--accent-soft);
+      border: 1.5px solid rgba(196, 90, 44, 0.28);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      position: relative;
+      animation: busyPulse 1.6s ease-in-out infinite;
+    }
+    @keyframes busyPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(196, 90, 44, 0.28); }
+      50% { box-shadow: 0 0 0 10px rgba(196, 90, 44, 0); }
+    }
+    .busy-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+    .busy-desc {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .busy-track {
+      width: 100%;
+      height: 9px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-3);
+      overflow: hidden;
+      position: relative;
+    }
+    .busy-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(90deg, #d1683a, #c45a2c);
+      transition: width 160ms ease;
+    }
+    .busy-track.indeterminate .busy-fill {
+      width: 42% !important;
+      position: absolute;
+      left: 0;
+      animation: busySlide 1.25s ease-in-out infinite;
+    }
+    @keyframes busySlide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(260%); }
+    }
+    .busy-meta {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .busy-pct {
+      font-family: var(--font-mono);
+      color: var(--accent);
+    }
 
     progress#bleProgress {
       width: 100%;
@@ -1352,7 +1571,9 @@
       .row-2 {
         grid-template-columns: 1fr;
       }
-      .sw1-guide .sep { display: none; }
+      .sw1-guide {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
       .top-controls .btn-label-sm { display: none; }
     }
   </style>
@@ -1412,32 +1633,34 @@
             </div>
             <div class="mode-nav-pills">
               <button type="button" class="is-active" data-mode-nav="photo" title="SW1 Slot 1: Photo Frame (up to 5 photos)">
+                <span class="slot-num" aria-hidden="true">1</span>
                 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>
                 <span>Photo</span>
               </button>
               <button type="button" data-mode-nav="badge" title="SW1 Slot 2: ID Badge / Sign">
+                <span class="slot-num" aria-hidden="true">2</span>
                 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="11" r="2.2"/><path d="M6.5 16.5c.8-1.4 2-2 2.5-2s1.7.6 2.5 2"/><path d="M14.5 10h4M14.5 13.5h3"/></svg>
                 <span>Badge</span>
               </button>
               <button type="button" data-mode-nav="calendar" title="SW1 Slot 3: Live HK Calendar">
+                <span class="slot-num" aria-hidden="true">3</span>
                 <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/></svg>
                 <span>Calendar</span>
               </button>
             </div>
             <div class="mode-subbar">
-              <span>Extras</span>
               <div class="mode-subbar-links">
-                <button type="button" class="sm" data-extra-nav="todo">
+                <button type="button" class="sm" data-extra-nav="todo" title="To-Do List">
                   <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 11 2 2 4-4"/><rect x="3" y="4" width="18" height="16" rx="2"/></svg>
-                  To-Do
+                  <span>To-Do</span>
                 </button>
-                <button type="button" class="sm" data-extra-nav="memo">
+                <button type="button" class="sm" data-extra-nav="memo" title="Memo / Note">
                   <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
-                  Memo
+                  <span>Memo</span>
                 </button>
-                <button type="button" class="sm" data-extra-nav="gallery">
+                <button type="button" class="sm" data-extra-nav="gallery" title="Studio Gallery">
                   <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-                  Gallery
+                  <span>Gallery</span>
                 </button>
               </div>
             </div>
@@ -1491,42 +1714,55 @@
                 </label>
                 <input id="fileInput" type="file" accept="image/*" />
 
-                <!-- Quick Controls: Orientation + 90° Turn -->
-                <div class="row-2">
+                <!-- Quick Controls: Orientation + 90° Turn (always 2-col) -->
+                <div class="quick-row">
                   <div class="field">
                     <label for="orientation">Orientation</label>
                     <select id="orientation">
-                      <option value="auto" selected>Auto (Right-Side Up)</option>
-                      <option value="portrait">Portrait (480 × 720)</option>
-                      <option value="landscape">Landscape (720 × 480)</option>
-                      <option value="portrait_180">Portrait Flipped</option>
-                      <option value="landscape_180">Landscape Flipped</option>
+                      <option value="auto" selected>Auto</option>
+                      <option value="portrait">Portrait (480×720)</option>
+                      <option value="landscape">Landscape (720×480)</option>
+                      <option value="portrait_180">Portrait 180°</option>
+                      <option value="landscape_180">Landscape 180°</option>
                     </select>
                   </div>
                   <div class="field">
                     <label>Rotate</label>
-                    <div class="pill-row">
-                      <button id="btnTurnCCW" type="button" class="sm" style="flex:1" title="Rotate 90° counter-clockwise">
-                        <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-                        90°
+                    <div class="rotate-btns">
+                      <button id="btnTurnCCW" type="button" class="sm" title="Rotate 90° left" aria-label="Rotate 90° left">
+                        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
                       </button>
-                      <button id="btnTurnCW" type="button" class="sm" style="flex:1" title="Rotate 90° clockwise">
-                        <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
-                        90°
+                      <button id="btnTurnCW" type="button" class="sm" title="Rotate 90° right" aria-label="Rotate 90° right">
+                        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
                       </button>
                     </div>
                   </div>
                 </div>
 
-                <!-- 1-Click Photo Style Presets -->
+                <!-- 1-Click Photo Style Presets (5-col graphic tiles) -->
                 <div class="field">
-                  <label>Style Preset</label>
-                  <div class="pill-row">
-                    <button type="button" class="sm preset-btn active-pill" data-preset="natural">Natural</button>
-                    <button type="button" class="sm preset-btn" data-preset="vivid">Vivid</button>
-                    <button type="button" class="sm preset-btn" data-preset="poster">Poster</button>
-                    <button type="button" class="sm preset-btn" data-preset="bw">B&amp;W</button>
-                    <button type="button" class="sm preset-btn" data-preset="screen">Screen</button>
+                  <label>Style</label>
+                  <div class="preset-grid">
+                    <button type="button" class="sm preset-btn active-pill" data-preset="natural" title="Natural photo">
+                      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                      <span>Natural</span>
+                    </button>
+                    <button type="button" class="sm preset-btn" data-preset="vivid" title="Vivid E-Ink colors">
+                      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z"/></svg>
+                      <span>Vivid</span>
+                    </button>
+                    <button type="button" class="sm preset-btn" data-preset="poster" title="Crisp poster art">
+                      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                      <span>Poster</span>
+                    </button>
+                    <button type="button" class="sm preset-btn" data-preset="bw" title="Black &amp; white document">
+                      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 8l5-3M12 12l7-4M12 16l6-3.5"/></svg>
+                      <span>B&amp;W</span>
+                    </button>
+                    <button type="button" class="sm preset-btn" data-preset="screen" title="Screenshot / UI">
+                      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+                      <span>Screen</span>
+                    </button>
                   </div>
                 </div>
 
@@ -1824,13 +2060,22 @@
       <main class="stage-card">
         <div class="stage-toolbar">
           <div class="segmented" role="group" aria-label="Preview mode">
-            <button id="btnViewDithered" type="button" class="sm active-pill">
+            <button id="btnViewDithered" type="button" class="sm active-pill" title="Simulated E-Ink output">
               <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6M7 16h8"/></svg>
-              E-Ink
+              <span>E-Ink</span>
             </button>
-            <button id="btnViewOriginal" type="button" class="sm">Original</button>
-            <button id="btnPixel1x" type="button" class="sm" title="Toggle true 1:1 pixel view">1:1</button>
-            <button id="btnResetCrop" type="button" class="sm" hidden title="Reset crop and sliders">Reset</button>
+            <button id="btnViewOriginal" type="button" class="sm" title="Original image">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>
+              <span>Orig</span>
+            </button>
+            <button id="btnPixel1x" type="button" class="sm" title="Toggle true 1:1 pixel view">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6M8 11h6"/></svg>
+              <span>1:1</span>
+            </button>
+            <button id="btnResetCrop" type="button" class="sm" hidden title="Reset crop and sliders">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+              <span>Reset</span>
+            </button>
           </div>
           <div class="pill-row" style="align-items:center">
             <span id="slotBadge" class="slot-badge">Slot 1 · Photo</span>
@@ -1855,14 +2100,23 @@
           Drag on the display preview to reframe, or scroll to zoom.
         </div>
 
-        <div class="sw1-guide">
-          <span><strong>SW1 Click</strong> Next mode</span>
-          <span class="sep">·</span>
-          <span><strong>Double-Click</strong> Next photo</span>
-          <span class="sep">·</span>
-          <span><strong>Hold 2s</strong> Connect / Sleep</span>
-          <span class="sep">·</span>
-          <span><strong>Hold 5s</strong> Status</span>
+        <div class="sw1-guide" aria-label="SW1 physical button guide">
+          <div class="sw1-item">
+            <span class="sw1-key">1× SW1</span>
+            <span>Next mode</span>
+          </div>
+          <div class="sw1-item">
+            <span class="sw1-key">2× SW1</span>
+            <span>Next photo</span>
+          </div>
+          <div class="sw1-item">
+            <span class="sw1-key">Hold 2s</span>
+            <span>Connect / Sleep</span>
+          </div>
+          <div class="sw1-item">
+            <span class="sw1-key">Hold 5s</span>
+            <span>Status</span>
+          </div>
         </div>
 
         <progress id="bleProgress" max="100" value="0" hidden></progress>
@@ -1981,8 +2235,67 @@
     </div>
   </dialog>
 
+  <!-- Blocking Pop-up Progress Modal (E-Ink Working / Upload / Download) -->
+  <div id="busyOverlay" class="busy-overlay" role="dialog" aria-modal="true" aria-labelledby="busyTitle" hidden>
+    <div class="busy-card">
+      <div class="busy-icon-ring" aria-hidden="true">
+        <svg class="ico ico-xl" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8M8 12h5M8 16h6"/></svg>
+      </div>
+      <h3 id="busyTitle" class="busy-title">E-Ink Working…</h3>
+      <p id="busyDesc" class="busy-desc">Please wait while the display updates.</p>
+      <div id="busyTrack" class="busy-track indeterminate">
+        <div id="busyFill" class="busy-fill"></div>
+      </div>
+      <div class="busy-meta">
+        <span>Do not close or tap</span>
+        <span id="busyPct" class="busy-pct">Working…</span>
+      </div>
+    </div>
+  </div>
+
   <script>
     const $ = (id) => document.getElementById(id);
+
+    // Blocking pop-up progress overlay for upload / download / e-ink refresh
+    function showBusy(title, desc, pct = null) {
+      $("busyTitle").textContent = title || "E-Ink Working…";
+      $("busyDesc").textContent = desc || "Please wait while the display updates.";
+      const track = $("busyTrack");
+      const fill = $("busyFill");
+      if (typeof pct === "number" && Number.isFinite(pct)) {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        track.classList.remove("indeterminate");
+        fill.style.width = clamped + "%";
+        $("busyPct").textContent = clamped + "%";
+      } else {
+        track.classList.add("indeterminate");
+        fill.style.width = "";
+        $("busyPct").textContent = "Working…";
+      }
+      $("busyOverlay").hidden = false;
+      document.body.classList.add("is-busy");
+    }
+    function updateBusy(desc, pct = null, title = null) {
+      if ($("busyOverlay").hidden) return;
+      if (title) $("busyTitle").textContent = title;
+      if (desc) $("busyDesc").textContent = desc;
+      const track = $("busyTrack");
+      const fill = $("busyFill");
+      if (typeof pct === "number" && Number.isFinite(pct)) {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        track.classList.remove("indeterminate");
+        fill.style.width = clamped + "%";
+        $("busyPct").textContent = clamped + "%";
+      } else {
+        track.classList.add("indeterminate");
+        fill.style.width = "";
+        $("busyPct").textContent = "Working…";
+      }
+    }
+    function hideBusy() {
+      $("busyOverlay").hidden = true;
+      document.body.classList.remove("is-busy");
+    }
 
     // Studio state
     let activeTab = "photo";
@@ -3240,26 +3553,33 @@
 
     // Show currently queued active frame on server
     $("btnShowActive").addEventListener("click", async () => {
-      const url = `${studioBase}/api/active_preview.png?t=${Date.now()}`;
-      const res = await fetch(url);
-      if (!res.ok) {
-        setToast("No image has been sent yet.", "warn");
-        return;
+      showBusy("Loading Preview…", "Downloading saved image from Studio…", null);
+      try {
+        const url = `${studioBase}/api/active_preview.png?t=${Date.now()}`;
+        const res = await fetch(url);
+        if (!res.ok) {
+          setToast("No image has been sent yet.", "warn");
+          return;
+        }
+        currentFrame = null;
+        $("btnSend").disabled = $("btnSaveGallery").disabled = $("btnSendBle").disabled = true;
+        $("downloadLink").href = url;
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        $("bezel").classList.toggle("portrait", img.height > img.width);
+        $("bezel").classList.toggle("landscape", img.height <= img.width);
+        lastPreviewUrl = url;
+        lastOriginalUrl = url;
+        $("previewImg").src = url;
+        $("previewImg").hidden = false;
+        $("emptyState").hidden = true;
+        setToast("Showing the image saved for the next update.");
+      } catch (err) {
+        setToast(err?.message || "Failed to load preview.", "err");
+      } finally {
+        hideBusy();
       }
-      currentFrame = null;
-      $("btnSend").disabled = $("btnSaveGallery").disabled = $("btnSendBle").disabled = true;
-      $("downloadLink").href = url;
-      const img = new Image();
-      img.src = url;
-      await img.decode();
-      $("bezel").classList.toggle("portrait", img.height > img.width);
-      $("bezel").classList.toggle("landscape", img.height <= img.width);
-      lastPreviewUrl = url;
-      lastOriginalUrl = url;
-      $("previewImg").src = url;
-      $("previewImg").hidden = false;
-      $("emptyState").hidden = true;
-      setToast("Showing the image saved for the next update.");
     });
 
     // 5. Smart Send via Wi-Fi & Save to Gallery
@@ -3278,6 +3598,7 @@
     $("btnSend").addEventListener("click", async () => {
       $("btnSend").disabled = true;
       setToast("Sending to Studio…");
+      showBusy("Sending via Wi-Fi…", "Uploading image & updating E-Ink display…", null);
       try {
         const res = await postCurrentFrame("/api/send");
         const d = await res.json();
@@ -3296,11 +3617,13 @@
         setToast(err.message, "err");
       } finally {
         $("btnSend").disabled = false;
+        hideBusy();
       }
     });
 
     $("btnSaveGallery").addEventListener("click", async () => {
       $("btnSaveGallery").disabled = true;
+      showBusy("Saving to Gallery…", "Uploading frame to Studio…", null);
       try {
         const res = await postCurrentFrame("/api/gallery/save");
         const d = await res.json();
@@ -3311,6 +3634,7 @@
         setToast(err.message, "err");
       } finally {
         $("btnSaveGallery").disabled = false;
+        hideBusy();
       }
     });
 
@@ -3521,6 +3845,7 @@
           e.stopPropagation();
           const act = btn.dataset.pact;
           if (act === "show") {
+            showBusy(`Switching to Photo #${i + 1}…`, "E-Ink display is refreshing… Please wait.", null);
             try {
               await ensureBleConnected();
               setToast(`Showing Photo #${i + 1}…`);
@@ -3531,8 +3856,10 @@
               renderDeviceAlbum();
               setToast(`Displaying Photo #${i + 1}.`, "ok");
             } catch (err) { setToast(bluetoothError(err), "err"); }
+            finally { hideBusy(); }
           } else if (act === "del") {
             if (!confirm(`Delete Photo #${i + 1} (${it.t || "saved photo"}) from the display?`)) return;
+            showBusy(`Deleting Photo #${i + 1}…`, "Updating on-device album…", null);
             try {
               await ensureBleConnected();
               const delP = waitForBleNotify((m) => m.startsWith("PHOTO_DEL_OK:"), 10000);
@@ -3541,6 +3868,7 @@
               await loadDevicePhotos();
               setToast(`Deleted Photo #${i + 1}.`, "ok");
             } catch (err) { setToast(bluetoothError(err), "err"); }
+            finally { hideBusy(); }
           }
         });
         grid.appendChild(card);
@@ -3555,11 +3883,13 @@
       renderDeviceAlbum();
     }
     $("btnRefreshAlbum")?.addEventListener("click", async () => {
+      showBusy("Syncing Album…", "Downloading saved photo list from display…", null);
       try {
         await ensureBleConnected();
         await loadDevicePhotos();
         setToast(`Loaded ${(deviceAlbum.p || []).length} / ${deviceAlbum.n || 5} photos from display.`, "ok");
       } catch (err) { setToast(bluetoothError(err), "err"); }
+      finally { hideBusy(); }
     });
     renderDeviceAlbum();
     document.querySelectorAll("[data-mode-nav]").forEach((btn) => {
@@ -3590,6 +3920,7 @@
     });
     $("btnBleSwitchSlot")?.addEventListener("click", async () => {
       const slot = currentSlot();
+      showBusy(`Switching to ${slot}…`, "E-Ink display is refreshing… Please wait.", null);
       try {
         await ensureBleConnected();
         setToast(`Switching display to ${slot}…`);
@@ -3599,6 +3930,8 @@
         setToast(`Display switched to ${slot}.`, "ok");
       } catch (err) {
         setToast(bluetoothError(err), "err");
+      } finally {
+        hideBusy();
       }
     });
     syncModeNavUI();
@@ -3606,6 +3939,7 @@
     $("btnSendBle").addEventListener("click", async () => {
       $("btnSendBle").disabled = true;
       const prog = $("bleProgress");
+      showBusy("Connecting to E-Ink…", "Preparing Bluetooth transfer…", null);
       try {
         const {bytes, mode, orientation, params} = selectedFrame();
         const slot = currentSlot();
@@ -3625,7 +3959,9 @@
         const CHUNK = 240;
         let sent = 0;
         let pkt = 0;
-        setToast(`Sending ${(bytes.length / 1024).toFixed(0)} KB to ${slot} slot…`);
+        const kb = (bytes.length / 1024).toFixed(0);
+        setToast(`Sending ${kb} KB to ${slot} slot…`);
+        updateBusy(`Uploading ${kb} KB to ${slot} slot…`, 0, "Uploading to E-Ink…");
 
         while (sent < bytes.length) {
           const slice = bytes.subarray(sent, Math.min(sent + CHUNK, bytes.length));
@@ -3641,10 +3977,12 @@
           if (pct !== prog.value) {
             prog.value = pct;
             setToast(`Uploading to ${slot}… ${pct}%`);
+            updateBusy(`Transferring to ${slot} (${kb} KB)…`, pct);
           }
         }
 
         setToast("Transfer complete — refreshing E-Ink & saving slot (15–45s)…");
+        updateBusy("Refreshing e-paper panel & saving slot (15–45s)…", null, "E-Ink Working…");
         const doneP = waitForBleNotify((m) => m.startsWith("DONE:"), 120000);
         await bleCtrlChr.writeValueWithResponse(textEnc.encode("COMMIT"));
         const doneMsg = await doneP;
@@ -3688,6 +4026,7 @@
         setToast(bluetoothError(err), "err");
       } finally {
         prog.hidden = true;
+        hideBusy();
         $("btnSendBle").disabled = false;
       }
     });
@@ -3908,17 +4247,25 @@
       }
 
       const summary = $("timingSummary");
+      const modeIcons = {
+        photo: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>`,
+        badge: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="11" r="2.2"/><path d="M6.5 16.5c.8-1.4 2-2 2.5-2s1.7.6 2.5 2"/><path d="M14.5 10h4M14.5 13.5h3"/></svg>`,
+        calendar: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/></svg>`,
+      };
+      const compactVal = (v) => String(v || "Manual").replace(/^Every\s+/i, "").replace(/Midnight\s*HKT/i, "00:00");
       const modes = [
-        { key: "photo", label: "1 · Photo", val: timingShort(intervals.photo) },
-        { key: "badge", label: "2 · Badge", val: "Manual" },
-        { key: "calendar", label: "3 · Calendar", val: timingShort(intervals.calendar) },
+        { key: "photo", num: "1", title: "Slot 1 · Photo", val: compactVal(timingShort(intervals.photo)) },
+        { key: "badge", num: "2", title: "Slot 2 · Badge", val: "Manual" },
+        { key: "calendar", num: "3", title: "Slot 3 · Calendar", val: compactVal(timingShort(intervals.calendar)) },
       ];
       const curSlot = currentSlot();
       summary.replaceChildren(...modes.map(m => {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "sched-pill" + (curSlot === m.key ? " active" : "");
-        b.innerHTML = `<span>${m.label}</span><strong>${m.val}</strong>`;
+        b.title = `${m.title}: ${m.val}`;
+        b.setAttribute("aria-label", `${m.title}: ${m.val}`);
+        b.innerHTML = `<span class="sched-pill-top"><span class="sched-pill-num">${m.num}</span>${modeIcons[m.key]}</span><strong>${m.val}</strong>`;
         b.addEventListener("click", () => {
           document.querySelector(`[data-mode-nav="${m.key}"]`)?.click();
         });
