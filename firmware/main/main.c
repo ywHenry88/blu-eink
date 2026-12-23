@@ -152,7 +152,6 @@ static void enter_deep_sleep(uint32_t timer_sec)
         ESP_LOGW(TAG, "SW1 stuck LOW after 5 s; skipping EXT0 wakeup");
         if (timer_sec == 0) esp_sleep_enable_timer_wakeup(60ULL * 1000000ULL);
     }
-    esp_sleep_pd_config(ESP_PD_DOMAIN_XTAL, ESP_PD_OPTION_OFF);
     esp_deep_sleep_start();
 }
 
@@ -344,9 +343,9 @@ void app_main(void)
     }
 
     int bat_mv = battery_read_mv();
-    ESP_LOGI(TAG, "%s FW v%s Boot (wake=%d, held=%lld ms, slot=%s) | Battery: %d mV (%d%%)",
+    ESP_LOGI(TAG, "%s FW v%s Boot (wake=%d, rst=%d, held=%lld ms, slot=%s) | Battery: %d mV (%d%%)",
              PRODUCT_NAME, FW_VERSION,
-             (int)wake_cause, (long long)(held / 1000), slot_name(slot_get_active()),
+             (int)wake_cause, (int)esp_reset_reason(), (long long)(held / 1000), slot_name(slot_get_active()),
              bat_mv, battery_mv_to_pct(bat_mv));
     if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED) {
         bat_log_dump_serial();
