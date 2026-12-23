@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Orbitron:wght@500;600;700&display=swap" />
   <script src="./vendor/lunar.js"></script>
   <script src="./calendar.js"></script>
-  <title>HkEink Studio · v2.2.0</title>
+  <title>HkEink Studio · v2.3.0</title>
   <style>
     :root {
       color-scheme: light;
@@ -1586,7 +1586,7 @@
         <span class="brand-mark" aria-hidden="true">E6</span>
         <div class="brand-title">
           <h1>HkEink Studio</h1>
-          <span class="brand-sub">3.7" Color E-Paper · Web v2.2.0</span>
+          <span class="brand-sub">3.7" Color E-Paper · Web v2.3.0</span>
         </div>
         <div class="status-strip">
           <span id="deviceStateChip" class="chip" title="E-Ink power &amp; connection state">
@@ -2011,7 +2011,7 @@
                       <div class="field">
                         <label for="calUsageUrl">Live Usage JSON URL</label>
                         <div style="display:flex;gap:6px;">
-                          <input id="calUsageUrl" type="url" value="" placeholder="http://192.168.1.x:5050/api/usage" style="flex:1;" />
+                          <input id="calUsageUrl" type="url" value="https://ywhenry88.github.io/blu-eink/usage.json" placeholder="https://ywhenry88.github.io/blu-eink/usage.json" style="flex:1;" />
                           <button type="button" id="btnUsageRefresh" class="btn-subtle" style="white-space:nowrap;">Refresh</button>
                         </div>
                       </div>
@@ -3544,18 +3544,44 @@
         if (activeTab === "card" && cardKind === "badge") refreshPreview();
       });
     }
-    const USAGE_KEY = "hkeink_cal_usage_v2";
+    const USAGE_KEY = "hkeink_cal_usage_v3";
+    const DEFAULT_USAGE_URL = "https://ywhenry88.github.io/blu-eink/usage.json";
+    const MON_NAMES = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    function formatAbsReset(rawStr, epochSec, isWeekly, baseTsSec) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      let targetSec = Number.isFinite(Number(epochSec)) && Number(epochSec) > 1700000000 ? Number(epochSec) : 0;
+      const s = String(rawStr || "").trim();
+      if (!targetSec && s) {
+        const m = s.match(/^(?:(\d+)\s*d)?\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?$/i);
+        if (m && (m[1] || m[2] || m[3])) {
+          const add = (Number(m[1] || 0) * 86400) + (Number(m[2] || 0) * 3600) + (Number(m[3] || 0) * 60);
+          targetSec = (baseTsSec > 1700000000 ? baseTsSec : nowSec) + add;
+        }
+      }
+      if (targetSec > 1700000000) {
+        if (nowSec >= targetSec) return { text: "Reset", expired: true };
+        const hk = new Date((targetSec + 8 * 3600) * 1000);
+        if (isWeekly) {
+          return { text: hk.getUTCDate() + " " + MON_NAMES[hk.getUTCMonth()], expired: false };
+        }
+        return {
+          text: hk.getUTCHours() + ":" + String(hk.getUTCMinutes()).padStart(2, "0"),
+          expired: false,
+        };
+      }
+      return { text: s.slice(0, 14), expired: false };
+    }
     let liveUsage = {
       gem_cur: 6, gem_cur_rst: "3:02",
       gem_wk: 8,  gem_wk_rst: "30 Dec",
-      agy_5h: 98, agy_5h_rst: "17m",
-      agy_wk: 98, agy_wk_rst: "6d 19h",
+      agy_5h: 98, agy_5h_rst: "22:39",
+      agy_wk: 98, agy_wk_rst: "30 Dec",
       updated_at: "",
     };
     function getCalUsage() {
       return {
         enabled: $("calUsageShow").checked,
-        url: $("calUsageUrl").value.trim(),
+        url: $("calUsageUrl").value.trim() || DEFAULT_USAGE_URL,
         gem_cur: Math.max(0, Math.min(100, Number(liveUsage.gem_cur) || 0)),
         gem_cur_rst: String(liveUsage.gem_cur_rst || "").trim().slice(0, 14),
         gem_wk: Math.max(0, Math.min(100, Number(liveUsage.gem_wk) || 0)),
@@ -3582,25 +3608,26 @@
       } catch {}
     }
     async function fetchLiveUsage(quiet = true) {
-      const url = $("calUsageUrl").value.trim();
-      if (!url) {
-        renderUsageStatusText("Cached (set Live Usage JSON URL to auto-sync)");
-        return false;
-      }
+      const url = $("calUsageUrl").value.trim() || DEFAULT_USAGE_URL;
       if (!quiet) $("calUsageLiveStatus").textContent = "Fetching live usage…";
       try {
         const res = await fetch(url + (url.includes("?") ? "&" : "?") + "_=" + Date.now(), { cache: "no-store" });
         if (!res.ok) throw new Error("HTTP " + res.status);
         const d = await res.json();
+        const baseTs = Number(d.updated_ts || 0);
+        const gcR = formatAbsReset(d.gem_cur_rst ?? d.gemini?.current_reset, d.gem_cur_ts ?? d.gemini?.current_ts, false, baseTs);
+        const gwR = formatAbsReset(d.gem_wk_rst  ?? d.gemini?.weekly_reset,  d.gem_wk_ts  ?? d.gemini?.weekly_ts,  true,  baseTs);
+        const acR = formatAbsReset(d.agy_5h_rst  ?? d.agy?.five_hour_reset, d.agy_5h_ts  ?? d.agy?.five_hour_ts,  false, baseTs);
+        const awR = formatAbsReset(d.agy_wk_rst  ?? d.agy?.weekly_reset,    d.agy_wk_ts  ?? d.agy?.weekly_ts,     true,  baseTs);
         liveUsage = {
-          gem_cur: d.gem_cur ?? d.gemini?.current_pct ?? liveUsage.gem_cur,
-          gem_cur_rst: d.gem_cur_rst ?? d.gemini?.current_reset ?? liveUsage.gem_cur_rst,
-          gem_wk: d.gem_wk ?? d.gemini?.weekly_pct ?? liveUsage.gem_wk,
-          gem_wk_rst: d.gem_wk_rst ?? d.gemini?.weekly_reset ?? liveUsage.gem_wk_rst,
-          agy_5h: d.agy_5h ?? d.agy?.five_hour_pct ?? liveUsage.agy_5h,
-          agy_5h_rst: d.agy_5h_rst ?? d.agy?.five_hour_reset ?? liveUsage.agy_5h_rst,
-          agy_wk: d.agy_wk ?? d.agy?.weekly_pct ?? liveUsage.agy_wk,
-          agy_wk_rst: d.agy_wk_rst ?? d.agy?.weekly_reset ?? liveUsage.agy_wk_rst,
+          gem_cur: gcR.expired ? 0 : (d.gem_cur ?? d.gemini?.current_pct ?? liveUsage.gem_cur),
+          gem_cur_rst: gcR.text || liveUsage.gem_cur_rst,
+          gem_wk: gwR.expired ? 0 : (d.gem_wk ?? d.gemini?.weekly_pct ?? liveUsage.gem_wk),
+          gem_wk_rst: gwR.text || liveUsage.gem_wk_rst,
+          agy_5h: acR.expired ? 100 : (d.agy_5h ?? d.agy?.five_hour_pct ?? liveUsage.agy_5h),
+          agy_5h_rst: acR.text || liveUsage.agy_5h_rst,
+          agy_wk: awR.expired ? 100 : (d.agy_wk ?? d.agy?.weekly_pct ?? liveUsage.agy_wk),
+          agy_wk_rst: awR.text || liveUsage.agy_wk_rst,
           updated_at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         };
         saveCalUsage();
@@ -3617,15 +3644,15 @@
         const saved = JSON.parse(localStorage.getItem(USAGE_KEY) || "null");
         if (saved) {
           if (typeof saved.enabled === "boolean") $("calUsageShow").checked = saved.enabled;
-          if (saved.url) $("calUsageUrl").value = saved.url;
+          $("calUsageUrl").value = saved.url || DEFAULT_USAGE_URL;
           if (saved.liveUsage) liveUsage = { ...liveUsage, ...saved.liveUsage };
-        } else if (location.hostname === "localhost" || location.hostname === "127.0.0.1" || /^192\.168\./.test(location.hostname)) {
-          $("calUsageUrl").value = location.origin + "/api/usage";
+        } else {
+          $("calUsageUrl").value = DEFAULT_USAGE_URL;
         }
       } catch {}
       fetchLiveUsage(true);
       setInterval(() => {
-        if ($("calUsageShow").checked && $("calUsageUrl").value.trim()) fetchLiveUsage(true);
+        if ($("calUsageShow").checked) fetchLiveUsage(true);
       }, 60000);
     })();
     $("btnUsageRefresh").addEventListener("click", () => fetchLiveUsage(false));

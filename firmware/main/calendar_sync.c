@@ -5,6 +5,7 @@
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
+#include "esp_crt_bundle.h"
 #include "esp_log.h"
 #include "esp_netif_sntp.h"
 #include "nvs.h"
@@ -135,26 +136,88 @@ static bool sync_sntp_server(const char *server, uint32_t timeout_ms)
     return err == ESP_OK;
 }
 
+static void format_abs_reset(const char *raw_str, double epoch_sec, bool is_weekly,
+                             double base_ts, uint8_t *pct, bool is_remaining,
+                             char *out, size_t out_len)
+{
+    static const char *const mon[] = {
+        "Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"
+    };
+    time_t now = time(NULL);
+    time_t target = (epoch_sec > 1700000000.0) ? (time_t)epoch_sec : 0;
+    if (!target && raw_str && raw_str[0]) {
+        /* Parse optional relative duration like "17m", "2h 15m", "6d 19h" */
+        const char *p = raw_str;
+        int d = 0, h = 0, m = 0;
+        bool matched = false;
+        while (*p) {
+            while (*p == ' ') p++;
+            if (*p < '0' || *p > '9') { matched = false; break; }
+            int val = 0;
+            while (*p >= '0' && *p <= '9') { val = val * 10 + (*p - '0'); p++; }
+            while (*p == ' ') p++;
+            if (*p == 'd' || *p == 'D') { d = val; matched = true; p++; }
+            else if (*p == 'h' || *p == 'H') { h = val; matched = true; p++; }
+            else if (*p == 'm' || *p == 'M') { m = val; matched = true; p++; }
+            else { matched = false; break; }
+        }
+        if (matched && (d || h || m)) {
+            time_t base = (base_ts > 1700000000.0) ? (time_t)base_ts : now;
+            if (base > 1700000000) {
+                target = base + (time_t)d * 86400 + (time_t)h * 3600 + (time_t)m * 60;
+            }
+        }
+    }
+    if (target > 1700000000) {
+        if (now >= target) {
+            if (pct) *pct = is_remaining ? 100 : 0;
+            strlcpy(out, "Reset", out_len);
+            return;
+        }
+        time_t hk = target + 8 * 3600;
+        struct tm t;
+        gmtime_r(&hk, &t);
+        if (is_weekly) {
+            snprintf(out, out_len, "%d %s", t.tm_mday, mon[t.tm_mon % 12]);
+        } else {
+            snprintf(out, out_len, "%d:%02d", t.tm_hour, t.tm_min);
+        }
+        return;
+    }
+    if (raw_str) strlcpy(out, raw_str, out_len);
+}
+
 static bool fetch_live_usage(calendar_config_t *cfg)
 {
-    if (!cfg->usage_enabled || strncmp(cfg->usage_url, "http://", 7) != 0) return false;
+    if (!cfg->usage_enabled) return false;
+    bool is_https = strncmp(cfg->usage_url, "https://", 8) == 0;
+    bool is_http  = strncmp(cfg->usage_url, "http://", 7) == 0;
+    if (!is_https && !is_http) return false;
+
     esp_http_client_config_t hc = {
         .url = cfg->usage_url,
-        .timeout_ms = 4000,
+        .timeout_ms = 6000,
+        .crt_bundle_attach = is_https ? esp_crt_bundle_attach : NULL,
     };
     esp_http_client_handle_t client = esp_http_client_init(&hc);
     if (!client) return false;
     bool updated = false;
     if (esp_http_client_open(client, 0) == ESP_OK) {
-        int content_len = esp_http_client_fetch_headers(client);
+        esp_http_client_fetch_headers(client);
         int status = esp_http_client_get_status_code(client);
-        if (status == 200 && content_len >= 0 && content_len < 1024) {
-            char body[512] = { 0 };
-            int r = esp_http_client_read(client, body, sizeof(body) - 1);
-            if (r > 0) {
-                body[r] = '\0';
+        if (status == 200) {
+            char body[768] = { 0 };
+            int total = 0;
+            while (total < (int)sizeof(body) - 1) {
+                int r = esp_http_client_read(client, body + total, sizeof(body) - 1 - total);
+                if (r <= 0) break;
+                total += r;
+            }
+            if (total > 0) {
+                body[total] = '\0';
                 cJSON *root = cJSON_Parse(body);
                 if (root) {
+                    double base_ts = cJSON_GetNumberValue(cJSON_GetObjectItem(root, "updated_ts"));
                     const cJSON *gc = cJSON_GetObjectItem(root, "gem_cur");
                     const cJSON *gw = cJSON_GetObjectItem(root, "gem_wk");
                     const cJSON *ac = cJSON_GetObjectItem(root, "agy_5h");
@@ -163,14 +226,18 @@ static bool fetch_live_usage(calendar_config_t *cfg)
                     if (cJSON_IsNumber(gw)) cfg->gem_wk  = (uint8_t)(gw->valueint < 0 ? 0 : gw->valueint > 100 ? 100 : gw->valueint);
                     if (cJSON_IsNumber(ac)) cfg->agy_5h  = (uint8_t)(ac->valueint < 0 ? 0 : ac->valueint > 100 ? 100 : ac->valueint);
                     if (cJSON_IsNumber(aw)) cfg->agy_wk  = (uint8_t)(aw->valueint < 0 ? 0 : aw->valueint > 100 ? 100 : aw->valueint);
-                    const char *gcr = cJSON_GetStringValue(cJSON_GetObjectItem(root, "gem_cur_rst"));
-                    const char *gwr = cJSON_GetStringValue(cJSON_GetObjectItem(root, "gem_wk_rst"));
-                    const char *acr = cJSON_GetStringValue(cJSON_GetObjectItem(root, "agy_5h_rst"));
-                    const char *awr = cJSON_GetStringValue(cJSON_GetObjectItem(root, "agy_wk_rst"));
-                    if (gcr) strlcpy(cfg->gem_cur_rst, gcr, sizeof(cfg->gem_cur_rst));
-                    if (gwr) strlcpy(cfg->gem_wk_rst,  gwr, sizeof(cfg->gem_wk_rst));
-                    if (acr) strlcpy(cfg->agy_5h_rst,  acr, sizeof(cfg->agy_5h_rst));
-                    if (awr) strlcpy(cfg->agy_wk_rst,  awr, sizeof(cfg->agy_wk_rst));
+                    format_abs_reset(cJSON_GetStringValue(cJSON_GetObjectItem(root, "gem_cur_rst")),
+                                     cJSON_GetNumberValue(cJSON_GetObjectItem(root, "gem_cur_ts")),
+                                     false, base_ts, &cfg->gem_cur, false, cfg->gem_cur_rst, sizeof(cfg->gem_cur_rst));
+                    format_abs_reset(cJSON_GetStringValue(cJSON_GetObjectItem(root, "gem_wk_rst")),
+                                     cJSON_GetNumberValue(cJSON_GetObjectItem(root, "gem_wk_ts")),
+                                     true, base_ts, &cfg->gem_wk, false, cfg->gem_wk_rst, sizeof(cfg->gem_wk_rst));
+                    format_abs_reset(cJSON_GetStringValue(cJSON_GetObjectItem(root, "agy_5h_rst")),
+                                     cJSON_GetNumberValue(cJSON_GetObjectItem(root, "agy_5h_ts")),
+                                     false, base_ts, &cfg->agy_5h, true, cfg->agy_5h_rst, sizeof(cfg->agy_5h_rst));
+                    format_abs_reset(cJSON_GetStringValue(cJSON_GetObjectItem(root, "agy_wk_rst")),
+                                     cJSON_GetNumberValue(cJSON_GetObjectItem(root, "agy_wk_ts")),
+                                     true, base_ts, &cfg->agy_wk, true, cfg->agy_wk_rst, sizeof(cfg->agy_wk_rst));
                     cJSON_Delete(root);
                     updated = true;
                     ESP_LOGI(TAG, "Live usage fetched: Gem %u%%/%u%% AGY %u%%/%u%%",
