@@ -45,7 +45,7 @@ async function ensureOriginRule() {
   } catch {}
 }
 
-function parseBatchexecuteRows(rawText) {
+function parseBatchexecuteRows(rawText, rpcId) {
   const cleaned = rawText.replace(/^\)\]\}'\s*/, "");
   const lines = cleaned.split(/\r?\n/);
   for (const line of lines) {
@@ -55,7 +55,7 @@ function parseBatchexecuteRows(rawText) {
       const outer = JSON.parse(trimmed);
       if (!Array.isArray(outer)) continue;
       for (const item of outer) {
-        if (Array.isArray(item) && item[0] === "wrb.fr" && item[1] === "qpEbW" && typeof item[2] === "string") {
+        if (Array.isArray(item) && item[0] === "wrb.fr" && item[1] === rpcId && typeof item[2] === "string") {
           return JSON.parse(item[2]);
         }
       }
@@ -64,46 +64,70 @@ function parseBatchexecuteRows(rawText) {
   return null;
 }
 
+function findEpochSec(node) {
+  if (typeof node === "number" && node > 1700000000 && node < 2500000000) return Math.floor(node);
+  if (typeof node === "string") {
+    if (/^\d{10}$/.test(node)) return Number(node);
+    const ms = Date.parse(node);
+    if (!Number.isNaN(ms) && ms > 1700000000000) return Math.floor(ms / 1000);
+  }
+  if (Array.isArray(node)) {
+    for (const c of node) {
+      const v = findEpochSec(c);
+      if (v) return v;
+    }
+  }
+  return null;
+}
+
 function extractGeminiWindows(data) {
-  // Recursively find rows matching: [[mode, action, ...], unit, percentUsed, [resetEpochSec, nanos], ...]
-  const rows = [];
+  const candidates = [];
   function walk(node) {
     if (!Array.isArray(node)) return;
-    if (
-      node.length >= 4 &&
-      Array.isArray(node[0]) &&
-      typeof node[0][1] === "number" &&
-      typeof node[2] === "number" &&
-      Array.isArray(node[3]) &&
-      typeof node[3][0] === "number" &&
-      node[3][0] > 1_000_000_000
-    ) {
-      rows.push({
-        action: node[0][1],
-        unit: node[1],
-        pct: node[2],
-        resetSec: Math.floor(node[3][0])
-      });
-      return;
+    let directTs = null;
+    for (const el of node) {
+      if (Array.isArray(el) && el.length <= 2) {
+        directTs = findEpochSec(el);
+      } else if (typeof el === "number" || typeof el === "string") {
+        directTs = findEpochSec(el);
+      }
+      if (directTs) break;
+    }
+    if (directTs && node.length >= 2 && node.length <= 12) {
+      const floats = node.filter((x) => typeof x === "number" && x >= 0 && x <= 1 && !Number.isInteger(x));
+      const pctNums = node.filter((x) => typeof x === "number" && x >= 0 && x <= 100);
+      let pct = null;
+      if (floats.length > 0) {
+        pct = Math.round(floats[0] * 100);
+      } else if (pctNums.length > 0) {
+        const pCand =
+          typeof node[1] === "number" && node[1] >= 0 && node[1] <= 100 && node[0] !== node[1]
+            ? node[1]
+            : typeof node[2] === "number" && node[2] >= 0 && node[2] <= 100
+            ? node[2]
+            : pctNums[pctNums.length - 1];
+        pct = pCand <= 1 && pCand > 0 ? Math.round(pCand * 100) : Math.round(pCand);
+      }
+      if (pct !== null) {
+        const winId = typeof node[0] === "number" ? node[0] : null;
+        candidates.push({ winId, pct, resetSec: directTs });
+        return;
+      }
     }
     for (const child of node) walk(child);
   }
   walk(data);
-
-  const computeRows = rows.filter((r) => r.action === 2);
-  const useRows = computeRows.length > 0 ? computeRows : rows;
-  if (useRows.length === 0) return null;
+  if (candidates.length === 0) return null;
 
   const nowSec = Math.floor(Date.now() / 1000);
   const payload = {};
-  for (const r of useRows) {
-    const pct = r.pct <= 1 && r.pct > 0 ? Math.round(r.pct * 100) : Math.round(r.pct);
+  for (const r of candidates) {
     const delta = r.resetSec - nowSec;
-    if (delta <= 12 * 3600) {
-      payload.gem_cur = pct;
+    if (r.winId === 1 || (r.winId !== 2 && delta <= 12 * 3600)) {
+      payload.gem_cur = r.pct;
       payload.gem_cur_ts = r.resetSec;
-    } else {
-      payload.gem_wk = pct;
+    } else if (r.winId === 2 || delta > 12 * 3600) {
+      payload.gem_wk = r.pct;
       payload.gem_wk_ts = r.resetSec;
     }
   }
@@ -132,16 +156,17 @@ async function pollGeminiQuota() {
       return;
     }
 
+    const rpcId = "jSf9Qc";
     const params = new URLSearchParams({
-      rpcids: "qpEbW",
-      "source-path": "/app",
+      rpcids: rpcId,
+      "source-path": "/usage",
       rt: "c"
     });
     if (blM) params.set("bl", blM[1]);
     if (sidM) params.set("f.sid", sidM[1]);
 
     const body = new URLSearchParams({
-      "f.req": JSON.stringify([[["qpEbW", "[[1,2]]", null, "generic"]]]),
+      "f.req": JSON.stringify([[[rpcId, "[]", null, "generic"]]]),
       at: atM[1]
     });
 
@@ -155,18 +180,20 @@ async function pollGeminiQuota() {
       }
     );
     const rpcText = await rpcResp.text();
-    const parsed = parseBatchexecuteRows(rpcText);
+    const parsed = parseBatchexecuteRows(rpcText, rpcId);
     const payload = parsed ? extractGeminiWindows(parsed) : null;
     if (!payload) {
       sendDebug({
         stage: "parse",
+        rpcId,
         rpcStatus: rpcResp.status,
         hasParsed: !!parsed,
-        sample: parsed ? JSON.stringify(parsed).slice(0, 350) : rpcText.slice(0, 250)
+        sample: parsed ? JSON.stringify(parsed).slice(0, 450) : rpcText.slice(0, 250)
       });
-      setBadge("--", "#5f6368", "Gemini qpEbW returned no compute quota rows.");
+      setBadge("--", "#5f6368", "Gemini jSf9Qc returned no quota rows.");
       return;
     }
+    sendDebug({ stage: "ok", rpcId, payload });
 
     const syncResp = await fetch(LOCAL_ENDPOINT, {
       method: "POST",
