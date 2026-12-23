@@ -23,6 +23,7 @@ from pathlib import Path
 REPO_DIR = Path(__file__).resolve().parent.parent
 USAGE_FILE = REPO_DIR / "docs" / "usage.json"
 LOG_FILE = Path(__file__).resolve().parent / "usage_sync.log"
+UIA_SCRIPT = Path(__file__).resolve().parent / "uia_watch.ps1"
 HOST = "127.0.0.1"
 PORT = 18787
 HKT = dt.timezone(dt.timedelta(hours=8))
@@ -272,8 +273,106 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": str(exc)})
 
 
+def extract_usage_from_text(text: str) -> dict:
+    """Parse Gemini & AGY usage cards from UI Automation or scraped text."""
+    payload: dict = {}
+    if not text:
+        return payload
+
+    if re.search(r"Current usage|Weekly limit", text, re.I):
+        cur_m = (
+            re.search(r"Current usage[\s\S]{0,350}?(\d{1,3})%\s*used[\s\S]{0,200}?Resets\s+(?:at|in)\s+([^\n]{2,32})", text, re.I)
+            or re.search(r"Current usage[\s\S]{0,200}?Resets\s+(?:at|in)\s+([^\n]{2,32})[\s\S]{0,200}?(\d{1,3})%\s*used", text, re.I)
+        )
+        if cur_m:
+            if cur_m.group(1).isdigit():
+                payload["gem_cur"] = int(cur_m.group(1))
+                payload["gem_cur_rst"] = cur_m.group(2).strip()
+            else:
+                payload["gem_cur_rst"] = cur_m.group(1).strip()
+                payload["gem_cur"] = int(cur_m.group(2))
+
+        wk_m = (
+            re.search(r"Weekly limit[\s\S]{0,250}?Resets\s+(?:on|in)\s+([^\n]{2,40})[\s\S]{0,200}?(\d{1,3})%\s*used", text, re.I)
+            or re.search(r"Weekly limit[\s\S]{0,250}?(\d{1,3})%\s*used[\s\S]{0,200}?Resets\s+(?:on|in)\s+([^\n]{2,40})", text, re.I)
+        )
+        if wk_m:
+            if wk_m.group(1).isdigit():
+                payload["gem_wk"] = int(wk_m.group(1))
+                payload["gem_wk_rst"] = wk_m.group(2).strip()
+            else:
+                payload["gem_wk_rst"] = wk_m.group(1).strip()
+                payload["gem_wk"] = int(wk_m.group(2))
+
+    if re.search(r"Weekly Limit Remaining|Five Hour Limit Remaining", text, re.I):
+        aw_m = (
+            re.search(r"Weekly Limit Remaining[\s\S]{0,300}?refresh in\s+([^.\n]+)[\s\S]{0,120}?(\d{1,3})%", text, re.I)
+            or re.search(r"Weekly Limit Remaining[\s\S]{0,120}?(\d{1,3})%[\s\S]{0,300}?refresh in\s+([^.\n]+)", text, re.I)
+        )
+        if aw_m:
+            if aw_m.group(1).isdigit():
+                payload["agy_wk"] = int(aw_m.group(1))
+                payload["agy_wk_rst"] = aw_m.group(2).strip()
+            else:
+                payload["agy_wk_rst"] = aw_m.group(1).strip()
+                payload["agy_wk"] = int(aw_m.group(2))
+
+        a5_m = (
+            re.search(r"Five Hour Limit Remaining[\s\S]{0,300}?refresh in\s+([^.\n]+)[\s\S]{0,120}?(\d{1,3})%", text, re.I)
+            or re.search(r"Five Hour Limit Remaining[\s\S]{0,120}?(\d{1,3})%[\s\S]{0,300}?refresh in\s+([^.\n]+)", text, re.I)
+        )
+        if a5_m:
+            if a5_m.group(1).isdigit():
+                payload["agy_5h"] = int(a5_m.group(1))
+                payload["agy_5h_rst"] = a5_m.group(2).strip()
+            else:
+                payload["agy_5h_rst"] = a5_m.group(1).strip()
+                payload["agy_5h"] = int(a5_m.group(2))
+
+    return payload
+
+
+def _uia_watcher_loop() -> None:
+    if not UIA_SCRIPT.exists():
+        return
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    while True:
+        try:
+            logging.info("Starting desktop UIA watcher (%s)", UIA_SCRIPT.name)
+            proc = subprocess.Popen(
+                ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(UIA_SCRIPT)],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                creationflags=creationflags,
+            )
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    msg = json.loads(line)
+                    payload = extract_usage_from_text(str(msg.get("text", "")))
+                    if payload:
+                        with _lock:
+                            _, changed = merge_update(payload)
+                        if changed:
+                            logging.info("UIA synced from %s: %s", msg.get("app", "?"), payload)
+                except Exception as exc:
+                    logging.warning("UIA parse error: %s", exc)
+            proc.wait()
+        except Exception as exc:
+            logging.warning("UIA watcher error: %s", exc)
+        time.sleep(10)
+
+
 def main() -> None:
     logging.info("Starting HkEink Usage Sync Daemon on http://%s:%d", HOST, PORT)
+    t = threading.Thread(target=_uia_watcher_loop, daemon=True)
+    t.start()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     server.serve_forever()
 
