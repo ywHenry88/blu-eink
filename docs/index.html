@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Orbitron:wght@500;600;700&display=swap" />
   <script src="./vendor/lunar.js"></script>
   <script src="./calendar.js"></script>
-  <title>HkEink Studio · v2.0.0</title>
+  <title>HkEink Studio · v2.1.0</title>
   <style>
     :root {
       color-scheme: light;
@@ -1586,7 +1586,7 @@
         <span class="brand-mark" aria-hidden="true">E6</span>
         <div class="brand-title">
           <h1>HkEink Studio</h1>
-          <span class="brand-sub">3.7" Color E-Paper · Web v2.0.0</span>
+          <span class="brand-sub">3.7" Color E-Paper · Web v2.1.0</span>
         </div>
         <div class="status-strip">
           <span id="deviceStateChip" class="chip" title="E-Ink power &amp; connection state">
@@ -2001,6 +2001,57 @@
                     <input id="calAutoDaily" type="checkbox" checked />
                     <span>Auto-update calendar</span>
                   </label>
+                  <details class="fold" open>
+                    <summary>
+                      <span class="fold-title">AI Usage Strip (Gemini &amp; AGY)</span>
+                    </summary>
+                    <div class="fold-body" style="display:grid;gap:8px;">
+                      <label style="justify-content:flex-start;cursor:pointer;color:var(--text);">
+                        <input id="calUsageShow" type="checkbox" checked />
+                        <span>Show Gemini &amp; AGY usage on calendar</span>
+                      </label>
+                      <div class="row-2">
+                        <div class="field">
+                          <label for="calGemCur">Gemini 5h (% used)</label>
+                          <input id="calGemCur" type="number" min="0" max="100" value="6" />
+                        </div>
+                        <div class="field">
+                          <label for="calGemCurRst">Gemini 5h reset</label>
+                          <input id="calGemCurRst" type="text" maxlength="14" value="3:02" placeholder="3:02" />
+                        </div>
+                      </div>
+                      <div class="row-2">
+                        <div class="field">
+                          <label for="calGemWk">Gemini Weekly (% used)</label>
+                          <input id="calGemWk" type="number" min="0" max="100" value="8" />
+                        </div>
+                        <div class="field">
+                          <label for="calGemWkRst">Gemini Weekly reset</label>
+                          <input id="calGemWkRst" type="text" maxlength="14" value="30 Dec" placeholder="30 Dec" />
+                        </div>
+                      </div>
+                      <div class="row-2">
+                        <div class="field">
+                          <label for="calAgy5h">AGY 5h (% left)</label>
+                          <input id="calAgy5h" type="number" min="0" max="100" value="98" />
+                        </div>
+                        <div class="field">
+                          <label for="calAgy5hRst">AGY 5h refresh</label>
+                          <input id="calAgy5hRst" type="text" maxlength="14" value="17m" placeholder="17m" />
+                        </div>
+                      </div>
+                      <div class="row-2">
+                        <div class="field">
+                          <label for="calAgyWk">AGY Weekly (% left)</label>
+                          <input id="calAgyWk" type="number" min="0" max="100" value="98" />
+                        </div>
+                        <div class="field">
+                          <label for="calAgyWkRst">AGY Weekly refresh</label>
+                          <input id="calAgyWkRst" type="text" maxlength="14" value="6d 19h" placeholder="6d 19h" />
+                        </div>
+                      </div>
+                    </div>
+                  </details>
                   <small id="calendarStatus" role="status"></small>
                 </div>
 
@@ -2581,6 +2632,7 @@
         event_title: $("calEventTitle").value,
         event_date: $("calEventDate").value,
         auto_daily_calendar: $("calAutoDaily").checked,
+        usage: getCalUsage(),
         host: $("hostInput").value.trim(),
 
       };
@@ -3126,7 +3178,7 @@
       } else {
         const date = hkDate();
         const calendar = calendarPlan({date,width:w,height:h,accent:cardAccent,holidays,
-          title:$("calEventTitle").value.trim(),target:$("calEventDate").value});
+          title:$("calEventTitle").value.trim(),target:$("calEventDate").value,usage:getCalUsage()});
         $("holidayNames").textContent = calendar.events.map(e => e.day + "日 " + e.name).join(" · ") ||
           (Object.keys(holidays).some(k=>k.startsWith(date.slice(0,4))) ? "本月沒有公眾假期" : (holidaysLoading ? "載入假期資料中…" : "未有假期資料"));
         ctx.save();
@@ -3526,12 +3578,45 @@
         if (activeTab === "card" && cardKind === "badge") refreshPreview();
       });
     }
+    const USAGE_KEY = "hkeink_cal_usage_v1";
+    function getCalUsage() {
+      return {
+        enabled: $("calUsageShow").checked,
+        gem_cur: Math.max(0, Math.min(100, Number($("calGemCur").value) || 0)),
+        gem_cur_rst: $("calGemCurRst").value.trim().slice(0, 14),
+        gem_wk: Math.max(0, Math.min(100, Number($("calGemWk").value) || 0)),
+        gem_wk_rst: $("calGemWkRst").value.trim().slice(0, 14),
+        agy_5h: Math.max(0, Math.min(100, Number($("calAgy5h").value) || 0)),
+        agy_5h_rst: $("calAgy5hRst").value.trim().slice(0, 14),
+        agy_wk: Math.max(0, Math.min(100, Number($("calAgyWk").value) || 0)),
+        agy_wk_rst: $("calAgyWkRst").value.trim().slice(0, 14),
+      };
+    }
+    function saveCalUsage() {
+      try { localStorage.setItem(USAGE_KEY, JSON.stringify(getCalUsage())); } catch {}
+    }
+    (function loadCalUsage() {
+      try {
+        const u = JSON.parse(localStorage.getItem(USAGE_KEY) || "null");
+        if (!u) return;
+        if (typeof u.enabled === "boolean") $("calUsageShow").checked = u.enabled;
+        if (u.gem_cur != null) $("calGemCur").value = u.gem_cur;
+        if (u.gem_cur_rst != null) $("calGemCurRst").value = u.gem_cur_rst;
+        if (u.gem_wk != null) $("calGemWk").value = u.gem_wk;
+        if (u.gem_wk_rst != null) $("calGemWkRst").value = u.gem_wk_rst;
+        if (u.agy_5h != null) $("calAgy5h").value = u.agy_5h;
+        if (u.agy_5h_rst != null) $("calAgy5hRst").value = u.agy_5h_rst;
+        if (u.agy_wk != null) $("calAgyWk").value = u.agy_wk;
+        if (u.agy_wk_rst != null) $("calAgyWkRst").value = u.agy_wk_rst;
+      } catch {}
+    })();
     for (const id of [
       "cardOrientation", "cardMode", "badgeOrg", "badgeTitle", "badgeSub", "badgeDept", "badgeFoot", "badgeFootRight",
-      "memoTitle", "memoBody", "calEventTitle", "calEventDate", "calAutoDaily"
+      "memoTitle", "memoBody", "calEventTitle", "calEventDate", "calAutoDaily",
+      "calUsageShow", "calGemCur", "calGemCurRst", "calGemWk", "calGemWkRst", "calAgy5h", "calAgy5hRst", "calAgyWk", "calAgyWkRst"
     ]) {
-      $(id).addEventListener("input", () => schedulePreview(120));
-      $(id).addEventListener("change", () => schedulePreview(40));
+      $(id).addEventListener("input", () => { if (id.startsWith("cal")) saveCalUsage(); schedulePreview(120); });
+      $(id).addEventListener("change", () => { if (id.startsWith("cal")) saveCalUsage(); schedulePreview(40); });
     }
 
     // View mode toggles (Dithered vs Original, 1:1 Pixels)
@@ -3999,12 +4084,22 @@
             const rawTitle = (params.event_title || "").trim();
             const title = /^[\x20-\x7e]+$/.test(rawTitle) ? rawTitle.slice(0, 40) : "";
             const targetMs = params.event_date ? Date.parse(params.event_date + "T00:00:00Z") : NaN;
+            const u = params.usage || getCalUsage();
             const cal = {
               epoch: Math.floor(Date.now() / 1000),
               rotation: { portrait_180: 1, landscape: 2, landscape_180: 3 }[orientation] || 0,
               accent: { black: 0, yellow: 2, blue: 5, green: 6 }[params.accent] ?? 3,
               title,
               target: Number.isFinite(targetMs) ? Math.floor(targetMs / 86400000) : 0,
+              u_on: u.enabled ? 1 : 0,
+              gc: u.gem_cur,
+              gcr: u.gem_cur_rst,
+              gw: u.gem_wk,
+              gwr: u.gem_wk_rst,
+              ac: u.agy_5h,
+              acr: u.agy_5h_rst,
+              aw: u.agy_wk,
+              awr: u.agy_wk_rst,
             };
             try {
               const calP = waitForBleNotify((m) => m === "CAL_OK", 5000);

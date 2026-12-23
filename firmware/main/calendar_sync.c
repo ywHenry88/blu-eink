@@ -25,7 +25,13 @@ bool calendar_active(void)
         nvs_handle_t handle;
         if (nvs_open("eink_cfg", NVS_READONLY, &handle)==ESP_OK) {
             size_t size=sizeof(config);
-            enabled=nvs_get_blob(handle,"calendar_v1",&config,&size)==ESP_OK && size==sizeof(config);
+            enabled=nvs_get_blob(handle,"calendar_v2",&config,&size)==ESP_OK && size==sizeof(config);
+            if (!enabled) {
+                memset(&config, 0, sizeof(config));
+                size = offsetof(calendar_config_t, usage_enabled);
+                enabled = nvs_get_blob(handle, "calendar_v1", &config, &size) == ESP_OK &&
+                          size == offsetof(calendar_config_t, usage_enabled);
+            }
             nvs_close(handle);
         }
         loaded=true;
@@ -39,7 +45,8 @@ static void save(const calendar_config_t *opts)
     nvs_handle_t handle;
     esp_err_t err=nvs_open("eink_cfg",NVS_READWRITE,&handle);
     if (err==ESP_OK) {
-        err=opts ? nvs_set_blob(handle,"calendar_v1",opts,sizeof(config)) : nvs_erase_key(handle,"calendar_v1");
+        err=opts ? nvs_set_blob(handle,"calendar_v2",opts,sizeof(config)) : nvs_erase_key(handle,"calendar_v2");
+        if (!opts) nvs_erase_key(handle,"calendar_v1");
         if (err==ESP_OK) err=nvs_commit(handle);
         nvs_close(handle);
     }
@@ -78,6 +85,26 @@ void calendar_accept(const cJSON *options)
             accent->valueint==5 || accent->valueint==6)) next.accent=accent->valueint;
     if (cJSON_IsNumber(target) && target->valueint>0 && target->valueint<3000000) next.target_day=target->valueint;
     if (title) strlcpy(next.title,title,sizeof(next.title));
+    const cJSON *u_on = cJSON_GetObjectItem(options, "u_on");
+    if (cJSON_IsNumber(u_on) && u_on->valueint) {
+        next.usage_enabled = 1;
+        const cJSON *gc = cJSON_GetObjectItem(options, "gc");
+        const cJSON *gw = cJSON_GetObjectItem(options, "gw");
+        const cJSON *ac = cJSON_GetObjectItem(options, "ac");
+        const cJSON *aw = cJSON_GetObjectItem(options, "aw");
+        if (cJSON_IsNumber(gc)) next.gem_cur = (uint8_t)(gc->valueint < 0 ? 0 : gc->valueint > 100 ? 100 : gc->valueint);
+        if (cJSON_IsNumber(gw)) next.gem_wk  = (uint8_t)(gw->valueint < 0 ? 0 : gw->valueint > 100 ? 100 : gw->valueint);
+        if (cJSON_IsNumber(ac)) next.agy_5h  = (uint8_t)(ac->valueint < 0 ? 0 : ac->valueint > 100 ? 100 : ac->valueint);
+        if (cJSON_IsNumber(aw)) next.agy_wk  = (uint8_t)(aw->valueint < 0 ? 0 : aw->valueint > 100 ? 100 : aw->valueint);
+        const char *gcr = cJSON_GetStringValue(cJSON_GetObjectItem(options, "gcr"));
+        const char *gwr = cJSON_GetStringValue(cJSON_GetObjectItem(options, "gwr"));
+        const char *acr = cJSON_GetStringValue(cJSON_GetObjectItem(options, "acr"));
+        const char *awr = cJSON_GetStringValue(cJSON_GetObjectItem(options, "awr"));
+        if (gcr) strlcpy(next.gem_cur_rst, gcr, sizeof(next.gem_cur_rst));
+        if (gwr) strlcpy(next.gem_wk_rst,  gwr, sizeof(next.gem_wk_rst));
+        if (acr) strlcpy(next.agy_5h_rst,  acr, sizeof(next.agy_5h_rst));
+        if (awr) strlcpy(next.agy_wk_rst,  awr, sizeof(next.agy_wk_rst));
+    }
     save(&next);
     s_rendered_day = hk_day(tv.tv_sec);
     ESP_LOGI(TAG,"Calendar armed, HKT midnight in %lu s",(unsigned long)calendar_until_midnight(tv.tv_sec));

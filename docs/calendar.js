@@ -1,5 +1,5 @@
 // Shared by the browser and unattended Studio pulls via QuickJS.
-function calendarPlan({date, width:w, height:h, accent, holidays, title, target}) {
+function calendarPlan({date, width:w, height:h, accent, holidays, title, target, usage}) {
   const [year, month, today] = date.split("-").map(Number);
   const first = new Date(Date.UTC(year, month-1, 1)).getUTCDay();
   const count = new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -38,10 +38,12 @@ function calendarPlan({date, width:w, height:h, accent, holidays, title, target}
     label(662,38,64,fg,today,94);
   }
   const footer = title ? (portrait ? 44 : 34) : 0;
+  const hasUsage = !!(usage && usage.enabled);
+  const usageH = hasUsage ? (portrait ? 116 : 82) : 0;
   const line = portrait ? 34 : 27;
   const keyHeight = events.length ? Math.ceil(events.length/2)*line+12 : 0;
   const top = header+(portrait?51:36);
-  const bottom = h-footer-keyHeight-6;
+  const bottom = h-footer-usageH-keyHeight-6;
   const rowH = (bottom-top)/rows, colW = (w-4)/7;
   const ink = i => i===0 ? red : i===6 ? blue : black;
   Array.from("日一二三四五六").forEach((wd,i) =>
@@ -64,6 +66,47 @@ function calendarPlan({date, width:w, height:h, accent, holidays, title, target}
     const x = 12+(i%2)*w/2, y = bottom+10+(Math.floor(i/2)+.5)*line;
     label(x,y,portrait?23:20,red,day+"  "+name,(events.length===1?w:w/2)-22,"left");
   });
+  if (hasUsage) {
+    const uy = h - footer - usageH;
+    const half = Math.floor(w / 2);
+    const pad = 12;
+    const colW2 = half - pad - 10;
+    const clampPct = v => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+    const drawBar = (x, y, bw, bh, pct, fill) => {
+      box(x, y, bw, bh, black);
+      box(x + 1, y + 1, Math.max(0, bw - 2), Math.max(0, bh - 2), white);
+      const fw = Math.round((bw - 2) * pct / 100);
+      if (fw > 0) box(x + 1, y + 1, fw, Math.max(0, bh - 2), fill);
+    };
+    const drawSide = (x0, sideTitle, tag, accentCol, rowsData, isRemaining) => {
+      const hSize = portrait ? 17 : 14;
+      const tSize = portrait ? 15 : 13;
+      const barH = portrait ? 10 : 7;
+      label(x0, uy + (portrait ? 18 : 14), hSize, accentCol, sideTitle, colW2 - 52, "left");
+      label(x0 + colW2, uy + (portrait ? 18 : 14), portrait ? 13 : 11, black, tag, 52, "right");
+      rowsData.forEach((r, idx) => {
+        const pct = clampPct(r.pct);
+        const ry = uy + (portrait ? (idx === 0 ? 42 : 80) : (idx === 0 ? 32 : 58));
+        const by = ry + (portrait ? 12 : 9);
+        const fill = isRemaining
+          ? (pct <= 15 ? red : pct <= 30 ? yellow : green)
+          : (pct >= 80 ? red : pct >= 60 ? yellow : blue);
+        label(x0, ry, tSize, black, r.lbl + " " + pct + "%", colW2 * 0.56, "left");
+        if (r.rst) label(x0 + colW2, ry, portrait ? 13 : 11, accentCol, r.rst, colW2 * 0.48, "right");
+        drawBar(x0, by, colW2, barH, pct, fill);
+      });
+    };
+    box(10, uy + 2, w - 20, 2, black);
+    box(half - 1, uy + 10, 2, usageH - 16, black);
+    drawSide(pad, "GEMINI", "USED", blue, [
+      { lbl: "5h", pct: usage.gem_cur, rst: usage.gem_cur_rst || "" },
+      { lbl: "Wk", pct: usage.gem_wk,  rst: usage.gem_wk_rst || "" },
+    ], false);
+    drawSide(half + 10, "AGY", "LEFT", green, [
+      { lbl: "5h", pct: usage.agy_5h, rst: usage.agy_5h_rst || "" },
+      { lbl: "Wk", pct: usage.agy_wk, rst: usage.agy_wk_rst || "" },
+    ], true);
+  }
   if (title) {
     const diff = Math.round((Date.parse(target)-Date.parse(date))/86400000);
     const suffix = !Number.isFinite(diff) ? "" : diff===0 ? " · Today" :

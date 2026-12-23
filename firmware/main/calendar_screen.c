@@ -80,6 +80,28 @@ static void label(canvas_t *c, int x, int y, int size, int color, const char *s,
     }
 }
 
+static void label_right(canvas_t *c, int x, int y, int size, int color, const char *s, int limit)
+{
+    int units=0;
+    for (const char *p=s; *p;) units += glyphs[next_glyph(&p)].advance;
+    if (!units) return;
+    int width = (units*size+24)/48;
+    if (width > limit) width = limit;
+    label(c, x - width, y, size, color, s, limit, true);
+}
+
+static void draw_usage_bar(canvas_t *c, int x, int y, int bw, int bh, int pct, int fill)
+{
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    box(c, x, y, bw, bh, BLACK);
+    if (bw > 2 && bh > 2) {
+        box(c, x + 1, y + 1, bw - 2, bh - 2, WHITE);
+        int fw = ((bw - 2) * pct + 50) / 100;
+        if (fw > 0) box(c, x + 1, y + 1, fw, bh - 2, fill);
+    }
+}
+
 static int ink(int weekday)
 {
     return weekday==0 ? RED : weekday==6 ? BLUE : BLACK;
@@ -139,8 +161,9 @@ bool calendar_render(uint8_t *raw, time_t now, const calendar_config_t *cfg)
     label(c,p?410:662,p?57:38,p?94:64,fg,buf,p?122:94,false);
 
     int footer=cfg->title[0] ? (p?44:34) : 0;
+    int usage_h=cfg->usage_enabled ? (p?116:82) : 0;
     int line=p?34:27, top=header+(p?51:36);
-    int bottom=h-footer-(n ? (n+1)/2*line+12 : 0)-6;
+    int bottom=h-footer-usage_h-(n ? (n+1)/2*line+12 : 0)-6;
     float rh=(bottom-top)/(float)rows, cw=(w-4)/7.0f;
     int size=rh*.53f, small=rh*.34f;
     if (size>(p?44:36)) size=p?44:36;
@@ -166,6 +189,56 @@ bool calendar_render(uint8_t *raw, time_t now, const calendar_config_t *cfg)
                   (n==1?w:w/2)-22,true);
             ++k;
         }
+    }
+    if (usage_h) {
+        int uy = h - footer - usage_h;
+        int half = w / 2;
+        int pad = 12;
+        int cw2 = half - pad - 10;
+        int h_sz = p ? 17 : 14;
+        int t_sz = p ? 15 : 13;
+        int r_sz = p ? 13 : 11;
+        int bar_h = p ? 10 : 7;
+        int y_hdr = uy + (p ? 18 : 14);
+        int y_r1 = uy + (p ? 42 : 32);
+        int y_r2 = uy + (p ? 80 : 58);
+        int bar_dy = p ? 12 : 9;
+
+        box(c, 10, uy + 2, w - 20, 2, BLACK);
+        box(c, half - 1, uy + 10, 2, usage_h - 16, BLACK);
+
+        /* Left: GEMINI (Used) */
+        label(c, pad, y_hdr, h_sz, BLUE, "GEMINI", cw2 - 52, true);
+        label_right(c, pad + cw2, y_hdr, r_sz, BLACK, "USED", 52);
+
+        snprintf(buf, sizeof(buf), "5h %u%%", (unsigned)cfg->gem_cur);
+        label(c, pad, y_r1, t_sz, BLACK, buf, cw2 * 56 / 100, true);
+        if (cfg->gem_cur_rst[0]) label_right(c, pad + cw2, y_r1, r_sz, BLUE, cfg->gem_cur_rst, cw2 * 48 / 100);
+        draw_usage_bar(c, pad, y_r1 + bar_dy, cw2, bar_h, cfg->gem_cur,
+                       cfg->gem_cur >= 80 ? RED : cfg->gem_cur >= 60 ? YELLOW : BLUE);
+
+        snprintf(buf, sizeof(buf), "Wk %u%%", (unsigned)cfg->gem_wk);
+        label(c, pad, y_r2, t_sz, BLACK, buf, cw2 * 56 / 100, true);
+        if (cfg->gem_wk_rst[0]) label_right(c, pad + cw2, y_r2, r_sz, BLUE, cfg->gem_wk_rst, cw2 * 48 / 100);
+        draw_usage_bar(c, pad, y_r2 + bar_dy, cw2, bar_h, cfg->gem_wk,
+                       cfg->gem_wk >= 80 ? RED : cfg->gem_wk >= 60 ? YELLOW : BLUE);
+
+        /* Right: AGY (Remaining) */
+        int rx = half + 10;
+        label(c, rx, y_hdr, h_sz, GREEN, "AGY", cw2 - 52, true);
+        label_right(c, rx + cw2, y_hdr, r_sz, BLACK, "LEFT", 52);
+
+        snprintf(buf, sizeof(buf), "5h %u%%", (unsigned)cfg->agy_5h);
+        label(c, rx, y_r1, t_sz, BLACK, buf, cw2 * 56 / 100, true);
+        if (cfg->agy_5h_rst[0]) label_right(c, rx + cw2, y_r1, r_sz, GREEN, cfg->agy_5h_rst, cw2 * 48 / 100);
+        draw_usage_bar(c, rx, y_r1 + bar_dy, cw2, bar_h, cfg->agy_5h,
+                       cfg->agy_5h <= 15 ? RED : cfg->agy_5h <= 30 ? YELLOW : GREEN);
+
+        snprintf(buf, sizeof(buf), "Wk %u%%", (unsigned)cfg->agy_wk);
+        label(c, rx, y_r2, t_sz, BLACK, buf, cw2 * 56 / 100, true);
+        if (cfg->agy_wk_rst[0]) label_right(c, rx + cw2, y_r2, r_sz, GREEN, cfg->agy_wk_rst, cw2 * 48 / 100);
+        draw_usage_bar(c, rx, y_r2 + bar_dy, cw2, bar_h, cfg->agy_wk,
+                       cfg->agy_wk <= 15 ? RED : cfg->agy_wk <= 30 ? YELLOW : GREEN);
     }
     if (footer) {
         int diff=cfg->target_day-day_number, days=diff<0?-diff:diff;
