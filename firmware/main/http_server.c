@@ -1,4 +1,5 @@
 #include "version.h"
+#include "status_screen.h"
 #include "todo.h"
 #include "calendar_sync.h"
 #include "http_server.h"
@@ -190,6 +191,7 @@ static esp_err_t display_post_handler(httpd_req_t *req)
         if (slot == SLOT_CALENDAR) calendar_invalidate();
         slot_save(slot, mode, buf, expected_len);
     }
+    status_record_update();
     hal_epd_unlock();
 
     heap_caps_free(buf);

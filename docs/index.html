@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Orbitron:wght@500;600;700&display=swap" />
   <script src="./vendor/lunar.js"></script>
   <script src="./calendar.js"></script>
-  <title>HkEink Studio · v2.1.0</title>
+  <title>HkEink Studio · v2.2.0</title>
   <style>
     :root {
       color-scheme: light;
@@ -1586,7 +1586,7 @@
         <span class="brand-mark" aria-hidden="true">E6</span>
         <div class="brand-title">
           <h1>HkEink Studio</h1>
-          <span class="brand-sub">3.7" Color E-Paper · Web v2.1.0</span>
+          <span class="brand-sub">3.7" Color E-Paper · Web v2.2.0</span>
         </div>
         <div class="status-strip">
           <span id="deviceStateChip" class="chip" title="E-Ink power &amp; connection state">
@@ -1818,7 +1818,6 @@
                         <button type="button" class="swatch" data-bg="red" aria-pressed="false" title="Red" style="background:#c42e21"></button>
                         <button type="button" class="swatch" data-bg="yellow" aria-pressed="false" title="Yellow" style="background:#f0d307"></button>
                         <button type="button" class="swatch" data-bg="blue" aria-pressed="false" title="Blue" style="background:#1945aa"></button>
-                        <button type="button" class="swatch" data-bg="green" aria-pressed="false" title="Green" style="background:#36673f"></button>
                       </div>
                     </div>
 
@@ -1902,7 +1901,6 @@
                     <button type="button" class="swatch" data-accent="red" aria-pressed="true" title="Red" style="background:#c42e21"></button>
                     <button type="button" class="swatch" data-accent="blue" aria-pressed="false" title="Blue" style="background:#1945aa"></button>
                     <button type="button" class="swatch" data-accent="yellow" aria-pressed="false" title="Yellow" style="background:#f0d307"></button>
-                    <button type="button" class="swatch" data-accent="green" aria-pressed="false" title="Green" style="background:#36673f"></button>
                     <button type="button" class="swatch" data-accent="black" aria-pressed="false" title="Black" style="background:#1f192b"></button>
                   </div>
                 </div>
@@ -2003,53 +2001,21 @@
                   </label>
                   <details class="fold" open>
                     <summary>
-                      <span class="fold-title">AI Usage Strip (Gemini &amp; AGY)</span>
+                      <span class="fold-title">Live AI Usage (Gemini &amp; AGY)</span>
                     </summary>
                     <div class="fold-body" style="display:grid;gap:8px;">
                       <label style="justify-content:flex-start;cursor:pointer;color:var(--text);">
                         <input id="calUsageShow" type="checkbox" checked />
-                        <span>Show Gemini &amp; AGY usage on calendar</span>
+                        <span>Show live Gemini &amp; AGY usage on calendar</span>
                       </label>
-                      <div class="row-2">
-                        <div class="field">
-                          <label for="calGemCur">Gemini 5h (% used)</label>
-                          <input id="calGemCur" type="number" min="0" max="100" value="6" />
-                        </div>
-                        <div class="field">
-                          <label for="calGemCurRst">Gemini 5h reset</label>
-                          <input id="calGemCurRst" type="text" maxlength="14" value="3:02" placeholder="3:02" />
+                      <div class="field">
+                        <label for="calUsageUrl">Live Usage JSON URL</label>
+                        <div style="display:flex;gap:6px;">
+                          <input id="calUsageUrl" type="url" value="" placeholder="http://192.168.1.x:5050/api/usage" style="flex:1;" />
+                          <button type="button" id="btnUsageRefresh" class="btn-subtle" style="white-space:nowrap;">Refresh</button>
                         </div>
                       </div>
-                      <div class="row-2">
-                        <div class="field">
-                          <label for="calGemWk">Gemini Weekly (% used)</label>
-                          <input id="calGemWk" type="number" min="0" max="100" value="8" />
-                        </div>
-                        <div class="field">
-                          <label for="calGemWkRst">Gemini Weekly reset</label>
-                          <input id="calGemWkRst" type="text" maxlength="14" value="30 Dec" placeholder="30 Dec" />
-                        </div>
-                      </div>
-                      <div class="row-2">
-                        <div class="field">
-                          <label for="calAgy5h">AGY 5h (% left)</label>
-                          <input id="calAgy5h" type="number" min="0" max="100" value="98" />
-                        </div>
-                        <div class="field">
-                          <label for="calAgy5hRst">AGY 5h refresh</label>
-                          <input id="calAgy5hRst" type="text" maxlength="14" value="17m" placeholder="17m" />
-                        </div>
-                      </div>
-                      <div class="row-2">
-                        <div class="field">
-                          <label for="calAgyWk">AGY Weekly (% left)</label>
-                          <input id="calAgyWk" type="number" min="0" max="100" value="98" />
-                        </div>
-                        <div class="field">
-                          <label for="calAgyWkRst">AGY Weekly refresh</label>
-                          <input id="calAgyWkRst" type="text" maxlength="14" value="6d 19h" placeholder="6d 19h" />
-                        </div>
-                      </div>
+                      <small id="calUsageLiveStatus" style="color:var(--muted);">Waiting for live feed…</small>
                     </div>
                   </details>
                   <small id="calendarStatus" role="status"></small>
@@ -2211,7 +2177,7 @@
 
       <section class="setup-step">
         <h3>Bluetooth Connection</h3>
-        <p id="pairHint">Hold <strong>SW1</strong> for 2–3 seconds, release, then choose <strong>HkEink-3.7</strong>.</p>
+        <p id="pairHint">Hold <strong>SW1</strong> for 2–3 seconds, release, then choose <strong>HkEink</strong>.</p>
         <button id="pairDisplay" type="button" class="primary">Connect with Bluetooth</button>
       </section>
 
@@ -2663,7 +2629,7 @@
       red: ["#c42e21", "#ffffff"],
       blue: ["#1945aa", "#ffffff"],
       yellow: ["#f0d307", "#1f192b"],
-      green: ["#36673f", "#ffffff"],
+      green: ["#1945aa", "#ffffff"],
       black: ["#1f192b", "#ffffff"],
     };
     // Nearest palette color (weighted perceptual RGB)
@@ -3125,7 +3091,7 @@
         ctx.textAlign = "left";
 
         // 4-color bottom bar (Red, Yellow, Green, Blue)
-        const segColors = ["#c42e21", "#f0d307", "#36673f", "#1945aa"];
+        const segColors = ["#c42e21", "#f0d307", "#1f192b", "#1945aa"];
         const segW = w / 4;
         for (let i = 0; i < 4; i++) {
           ctx.fillStyle = segColors[i];
@@ -3578,42 +3544,95 @@
         if (activeTab === "card" && cardKind === "badge") refreshPreview();
       });
     }
-    const USAGE_KEY = "hkeink_cal_usage_v1";
+    const USAGE_KEY = "hkeink_cal_usage_v2";
+    let liveUsage = {
+      gem_cur: 6, gem_cur_rst: "3:02",
+      gem_wk: 8,  gem_wk_rst: "30 Dec",
+      agy_5h: 98, agy_5h_rst: "17m",
+      agy_wk: 98, agy_wk_rst: "6d 19h",
+      updated_at: "",
+    };
     function getCalUsage() {
       return {
         enabled: $("calUsageShow").checked,
-        gem_cur: Math.max(0, Math.min(100, Number($("calGemCur").value) || 0)),
-        gem_cur_rst: $("calGemCurRst").value.trim().slice(0, 14),
-        gem_wk: Math.max(0, Math.min(100, Number($("calGemWk").value) || 0)),
-        gem_wk_rst: $("calGemWkRst").value.trim().slice(0, 14),
-        agy_5h: Math.max(0, Math.min(100, Number($("calAgy5h").value) || 0)),
-        agy_5h_rst: $("calAgy5hRst").value.trim().slice(0, 14),
-        agy_wk: Math.max(0, Math.min(100, Number($("calAgyWk").value) || 0)),
-        agy_wk_rst: $("calAgyWkRst").value.trim().slice(0, 14),
+        url: $("calUsageUrl").value.trim(),
+        gem_cur: Math.max(0, Math.min(100, Number(liveUsage.gem_cur) || 0)),
+        gem_cur_rst: String(liveUsage.gem_cur_rst || "").trim().slice(0, 14),
+        gem_wk: Math.max(0, Math.min(100, Number(liveUsage.gem_wk) || 0)),
+        gem_wk_rst: String(liveUsage.gem_wk_rst || "").trim().slice(0, 14),
+        agy_5h: Math.max(0, Math.min(100, Number(liveUsage.agy_5h) || 0)),
+        agy_5h_rst: String(liveUsage.agy_5h_rst || "").trim().slice(0, 14),
+        agy_wk: Math.max(0, Math.min(100, Number(liveUsage.agy_wk) || 0)),
+        agy_wk_rst: String(liveUsage.agy_wk_rst || "").trim().slice(0, 14),
       };
     }
+    function renderUsageStatusText(prefix) {
+      const u = getCalUsage();
+      const ts = liveUsage.updated_at ? ` · ${liveUsage.updated_at}` : "";
+      $("calUsageLiveStatus").textContent =
+        `${prefix}: Gemini ${u.gem_cur}% / ${u.gem_wk}% · AGY ${u.agy_5h}% / ${u.agy_wk}%${ts}`;
+    }
     function saveCalUsage() {
-      try { localStorage.setItem(USAGE_KEY, JSON.stringify(getCalUsage())); } catch {}
+      try {
+        localStorage.setItem(USAGE_KEY, JSON.stringify({
+          enabled: $("calUsageShow").checked,
+          url: $("calUsageUrl").value.trim(),
+          liveUsage,
+        }));
+      } catch {}
+    }
+    async function fetchLiveUsage(quiet = true) {
+      const url = $("calUsageUrl").value.trim();
+      if (!url) {
+        renderUsageStatusText("Cached (set Live Usage JSON URL to auto-sync)");
+        return false;
+      }
+      if (!quiet) $("calUsageLiveStatus").textContent = "Fetching live usage…";
+      try {
+        const res = await fetch(url + (url.includes("?") ? "&" : "?") + "_=" + Date.now(), { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const d = await res.json();
+        liveUsage = {
+          gem_cur: d.gem_cur ?? d.gemini?.current_pct ?? liveUsage.gem_cur,
+          gem_cur_rst: d.gem_cur_rst ?? d.gemini?.current_reset ?? liveUsage.gem_cur_rst,
+          gem_wk: d.gem_wk ?? d.gemini?.weekly_pct ?? liveUsage.gem_wk,
+          gem_wk_rst: d.gem_wk_rst ?? d.gemini?.weekly_reset ?? liveUsage.gem_wk_rst,
+          agy_5h: d.agy_5h ?? d.agy?.five_hour_pct ?? liveUsage.agy_5h,
+          agy_5h_rst: d.agy_5h_rst ?? d.agy?.five_hour_reset ?? liveUsage.agy_5h_rst,
+          agy_wk: d.agy_wk ?? d.agy?.weekly_pct ?? liveUsage.agy_wk,
+          agy_wk_rst: d.agy_wk_rst ?? d.agy?.weekly_reset ?? liveUsage.agy_wk_rst,
+          updated_at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        };
+        saveCalUsage();
+        renderUsageStatusText("Live");
+        schedulePreview(20);
+        return true;
+      } catch (e) {
+        renderUsageStatusText("Feed offline (showing cached)");
+        return false;
+      }
     }
     (function loadCalUsage() {
       try {
-        const u = JSON.parse(localStorage.getItem(USAGE_KEY) || "null");
-        if (!u) return;
-        if (typeof u.enabled === "boolean") $("calUsageShow").checked = u.enabled;
-        if (u.gem_cur != null) $("calGemCur").value = u.gem_cur;
-        if (u.gem_cur_rst != null) $("calGemCurRst").value = u.gem_cur_rst;
-        if (u.gem_wk != null) $("calGemWk").value = u.gem_wk;
-        if (u.gem_wk_rst != null) $("calGemWkRst").value = u.gem_wk_rst;
-        if (u.agy_5h != null) $("calAgy5h").value = u.agy_5h;
-        if (u.agy_5h_rst != null) $("calAgy5hRst").value = u.agy_5h_rst;
-        if (u.agy_wk != null) $("calAgyWk").value = u.agy_wk;
-        if (u.agy_wk_rst != null) $("calAgyWkRst").value = u.agy_wk_rst;
+        const saved = JSON.parse(localStorage.getItem(USAGE_KEY) || "null");
+        if (saved) {
+          if (typeof saved.enabled === "boolean") $("calUsageShow").checked = saved.enabled;
+          if (saved.url) $("calUsageUrl").value = saved.url;
+          if (saved.liveUsage) liveUsage = { ...liveUsage, ...saved.liveUsage };
+        } else if (location.hostname === "localhost" || location.hostname === "127.0.0.1" || /^192\.168\./.test(location.hostname)) {
+          $("calUsageUrl").value = location.origin + "/api/usage";
+        }
       } catch {}
+      fetchLiveUsage(true);
+      setInterval(() => {
+        if ($("calUsageShow").checked && $("calUsageUrl").value.trim()) fetchLiveUsage(true);
+      }, 60000);
     })();
+    $("btnUsageRefresh").addEventListener("click", () => fetchLiveUsage(false));
+    $("calUsageUrl").addEventListener("change", () => { saveCalUsage(); fetchLiveUsage(false); });
     for (const id of [
       "cardOrientation", "cardMode", "badgeOrg", "badgeTitle", "badgeSub", "badgeDept", "badgeFoot", "badgeFootRight",
-      "memoTitle", "memoBody", "calEventTitle", "calEventDate", "calAutoDaily",
-      "calUsageShow", "calGemCur", "calGemCurRst", "calGemWk", "calGemWkRst", "calAgy5h", "calAgy5hRst", "calAgyWk", "calAgyWkRst"
+      "memoTitle", "memoBody", "calEventTitle", "calEventDate", "calAutoDaily", "calUsageShow"
     ]) {
       $(id).addEventListener("input", () => { if (id.startsWith("cal")) saveCalUsage(); schedulePreview(120); });
       $(id).addEventListener("change", () => { if (id.startsWith("cal")) saveCalUsage(); schedulePreview(40); });
@@ -3763,7 +3782,7 @@
       if (bleDevice?.gatt?.connected && bleCtrlChr && bleDataChr) {
         return;
       }
-      setToast("Hold SW1 for 2–3 seconds, then choose HkEink-3.7.");
+      setToast("Hold SW1 for 2–3 seconds, then choose HkEink.");
       bleDevice = await navigator.bluetooth.requestDevice({
         filters: [{ services: [BLE_SVC_UUID] }, { namePrefix: "HkEink" }, { namePrefix: "Blu-Eink" }],
         optionalServices: [BLE_SVC_UUID],
@@ -3774,7 +3793,7 @@
         $("pairDisplay").hidden = false;
         $("btnBleSaveCfg").classList.remove("primary");
         $("fwVersionChip").hidden = true;
-        $("pairHint").textContent = "Disconnected. Hold SW1 for 2–3 seconds and choose HkEink-3.7 to reconnect.";
+        $("pairHint").textContent = "Disconnected. Hold SW1 for 2–3 seconds and choose HkEink to reconnect.";
         if (dlg.open) $("setupMessage").hidden = true;
         updateTiming();
       });
@@ -3783,10 +3802,13 @@
       bleCtrlChr = await svc.getCharacteristic(BLE_CTRL_UUID);
       bleDataChr = await svc.getCharacteristic(BLE_DATA_UUID);
       await bleCtrlChr.startNotifications();
+      try {
+        await bleCtrlChr.writeValueWithResponse(textEnc.encode("TIME:" + Math.floor(Date.now() / 1000)));
+      } catch {}
       $("btnConnectBle").textContent = "Display connected";
       $("pairDisplay").hidden = true;
       $("btnBleSaveCfg").classList.add("primary");
-      $("pairHint").textContent = "Connected to " + (bleDevice.name || "HkEink-3.7") + " via Bluetooth.";
+      $("pairHint").textContent = "Connected to " + (bleDevice.name || "HkEink") + " via Bluetooth.";
       setToast("Display connected.", "ok");
       if (typeof syncModeNavUI === "function") syncModeNavUI();
       try {
@@ -4088,10 +4110,11 @@
             const cal = {
               epoch: Math.floor(Date.now() / 1000),
               rotation: { portrait_180: 1, landscape: 2, landscape_180: 3 }[orientation] || 0,
-              accent: { black: 0, yellow: 2, blue: 5, green: 6 }[params.accent] ?? 3,
+              accent: { black: 0, yellow: 2, blue: 5 }[params.accent] ?? 3,
               title,
               target: Number.isFinite(targetMs) ? Math.floor(targetMs / 86400000) : 0,
               u_on: u.enabled ? 1 : 0,
+              u_url: (u.url || "").slice(0, 120),
               gc: u.gem_cur,
               gcr: u.gem_cur_rst,
               gw: u.gem_wk,

@@ -1,8 +1,52 @@
 #include "version.h"
 #include "status_screen.h"
 #include "slot_store.h"
+#include "esp_attr.h"
+#include "nvs.h"
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
+
+static RTC_DATA_ATTR time_t s_last_update_ts = 0;
+
+void status_record_update(void)
+{
+    time_t now = time(NULL);
+    if (now < 1735689600) return;
+    s_last_update_ts = now;
+    nvs_handle_t nvs;
+    if (nvs_open("eink_cfg", NVS_READWRITE, &nvs) == ESP_OK) {
+        nvs_set_i64(nvs, "last_upd_ts", (int64_t)now);
+        nvs_commit(nvs);
+        nvs_close(nvs);
+    }
+}
+
+void status_format_last_update(char *buf, size_t len)
+{
+    if (!buf || len == 0) return;
+    time_t ts = s_last_update_ts;
+    if (ts < 1735689600) {
+        nvs_handle_t nvs;
+        if (nvs_open("eink_cfg", NVS_READONLY, &nvs) == ESP_OK) {
+            int64_t v = 0;
+            if (nvs_get_i64(nvs, "last_upd_ts", &v) == ESP_OK && v >= 1735689600) {
+                ts = (time_t)v;
+                s_last_update_ts = ts;
+            }
+            nvs_close(nvs);
+        }
+    }
+    if (ts < 1735689600) {
+        strlcpy(buf, "Not synced", len);
+        return;
+    }
+    time_t local = ts + 8 * 3600;
+    struct tm t;
+    gmtime_r(&local, &t);
+    snprintf(buf, len, "%02d-%02d %02d:%02d HKT",
+             t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min);
+}
 
 typedef struct {
     const char *chars;
@@ -183,72 +227,75 @@ void status_render(uint8_t *f, const status_info_t *s)
         for (int i = 0; i < 10; ++i) {
             int fill = s->percent - i * 10;
             if (fill <= 0) break;
-            rect(f, 268 + 17 * i, 112, fill >= 10 ? 14 : (14 * fill + 5) / 10, 20, low ? RED : GREEN);
+            rect(f, 268 + 17 * i, 112, fill >= 10 ? 14 : (14 * fill + 5) / 10, 20, low ? RED : BLUE);
         }
     }
 
-    /* Wi-Fi & IP */
-    rect(f, 24, 166, 432, 2, BLUE);
-    draw(f, &value, 24, 172, "Wi-Fi", BLACK);
+    /* Wi-Fi, IP & Last Update */
+    rect(f, 24, 154, 432, 2, BLUE);
+    draw(f, &value, 24, 160, "Wi-Fi", BLACK);
     if (s->rssi < 0) {
         snprintf(buf, sizeof(buf), "%d dBm", s->rssi);
-        right(f, &value, 394, 172, buf, BLACK);
+        right(f, &value, 394, 160, buf, BLACK);
         int bars = 1 + (s->rssi >= -80) + (s->rssi >= -70) + (s->rssi >= -60);
         for (int i = 0; i < 4; ++i) {
-            rect(f, 410 + 12 * i, 195 - 6 * i, 9, 6 + 6 * i, i < bars ? BLUE : BLACK);
-            if (i >= bars) rect(f, 412 + 12 * i, 197 - 6 * i, 5, 2 + 6 * i, WHITE);
+            rect(f, 410 + 12 * i, 183 - 6 * i, 9, 6 + 6 * i, i < bars ? BLUE : BLACK);
+            if (i >= bars) rect(f, 412 + 12 * i, 185 - 6 * i, 5, 2 + 6 * i, WHITE);
         }
     } else {
-        right(f, &value, 456, 172, "Unknown", BLACK);
+        right(f, &value, 456, 160, "Unknown", BLACK);
     }
 
-    draw(f, &value, 24, 202, "IP", BLACK);
-    right(f, &value, 456, 202, s->ip[0] ? s->ip : "Unknown", BLACK);
+    draw(f, &value, 24, 188, "IP", BLACK);
+    right(f, &value, 456, 188, s->ip[0] ? s->ip : "Unknown", BLACK);
+
+    draw(f, &value, 24, 216, "Updated", BLACK);
+    right(f, &value, 456, 216, s->last_update[0] ? s->last_update : "Not synced", BLUE);
 
     /* 3-Mode Update Strategy */
-    rect(f, 24, 236, 432, 2, BLUE);
-    draw(f, &label, 24, 242, "UPDATE STRATEGY", BLUE);
+    rect(f, 24, 248, 432, 2, BLUE);
+    draw(f, &label, 24, 253, "UPDATE STRATEGY", BLUE);
 
-    draw(f, &value, 24, 268, "1. Photo", BLUE);
+    draw(f, &value, 24, 277, "1. Photo", BLUE);
     if (!s->photo_sec) strcpy(buf, "Manual SW1");
     else if (s->photo_sec % 3600 == 0)
         snprintf(buf, sizeof(buf), "Every %lu h", (unsigned long)(s->photo_sec / 3600));
     else if (s->photo_sec % 60 == 0)
         snprintf(buf, sizeof(buf), "Every %lu min", (unsigned long)(s->photo_sec / 60));
     else snprintf(buf, sizeof(buf), "Every %lu s", (unsigned long)s->photo_sec);
-    right(f, &value, 456, 268, buf, BLACK);
+    right(f, &value, 456, 277, buf, BLACK);
 
-    draw(f, &value, 24, 298, "2. Badge", BLUE);
-    right(f, &value, 456, 298, "Manual SW1", BLACK);
+    draw(f, &value, 24, 305, "2. Badge", BLUE);
+    right(f, &value, 456, 305, "Manual SW1", BLACK);
 
-    draw(f, &value, 24, 328, "3. Calendar", BLUE);
-    right(f, &value, 456, 328, s->cal_auto ? "Midnight HKT" : "Manual SW1", BLACK);
+    draw(f, &value, 24, 333, "3. Calendar", BLUE);
+    right(f, &value, 456, 333, s->cal_auto ? "Midnight HKT" : "Manual SW1", BLACK);
 
     /* SW1 & SW2 Button Cheat Sheet */
-    rect(f, 24, 362, 432, 2, BLUE);
-    draw(f, &label, 24, 368, "BUTTON GUIDE", BLUE);
+    rect(f, 24, 365, 432, 2, BLUE);
+    draw(f, &label, 24, 370, "BUTTON GUIDE", BLUE);
 
     draw(f, &value, 24, 394, "SW1 Tap", BLUE);
     right(f, &value, 456, 394, "Switch mode", BLACK);
 
-    draw(f, &value, 24, 424, "SW1 2x Tap", BLUE);
-    right(f, &value, 456, 424, "Next photo", BLACK);
+    draw(f, &value, 24, 422, "SW1 2x Tap", BLUE);
+    right(f, &value, 456, 422, "Next photo", BLACK);
 
-    draw(f, &value, 24, 454, "SW1 Hold 2s", BLUE);
-    right(f, &value, 456, 454, "Connect - Update", BLACK);
+    draw(f, &value, 24, 450, "SW1 Hold 2s", BLUE);
+    right(f, &value, 456, 450, "Connect - Update", BLACK);
 
-    draw(f, &value, 24, 484, "SW1 Hold 5s", BLUE);
-    right(f, &value, 456, 484, "Device status", BLACK);
+    draw(f, &value, 24, 478, "SW1 Hold 5s", BLUE);
+    right(f, &value, 456, 478, "Device status", BLACK);
 
-    draw(f, &value, 24, 514, "SW2 Press", RED);
-    right(f, &value, 456, 514, "Reset - Connect", BLACK);
+    draw(f, &value, 24, 506, "SW2 Press", RED);
+    right(f, &value, 456, 506, "Reset - Connect", BLACK);
 
     /* GitHub Pages Web Studio QR Code (116x116 px) */
-    rect(f, 24, 548, 432, 2, BLACK);
-    draw(f, &label, 24, 562, "WEB STUDIO", BLUE);
-    draw(f, &value, 24, 596, "Scan QR to open", BLACK);
-    draw(f, &value, 24, 630, PRODUCT_NAME " Studio", BLACK);
-    draw_qr(f, 340, 556, 4, BLACK);
+    rect(f, 24, 542, 432, 2, BLACK);
+    draw(f, &label, 24, 558, "WEB STUDIO", BLUE);
+    draw(f, &value, 24, 592, "Scan QR to open", BLACK);
+    draw(f, &value, 24, 626, PRODUCT_NAME " Studio", BLACK);
+    draw_qr(f, 340, 552, 4, BLACK);
 
     /* Footer */
     rect(f, 0, 678, 480, 42, BLACK);
@@ -266,33 +313,36 @@ void status_render_connect_mono(uint8_t *m, const status_info_t *s)
     memset(m, 0x00, CONNECT_MONO_BYTES);
 
     /* Header */
-    mrect(m, 0, 0, 480, 76, true);
-    mcenter(m, &label, 26, "CONNECT - UPDATE", false);
+    mrect(m, 0, 0, 480, 72, true);
+    mcenter(m, &label, 24, "CONNECT - UPDATE", false);
 
     /* Immediate release callout */
-    mrect(m, 24, 96, 432, 74, true);
-    mrect(m, 29, 101, 422, 64, false);
-    mcenter(m, &value, 118, "RELEASE SW1 NOW", true);
-    mcenter(m, &value, 182, "Hold 5s for Device status", true);
+    mrect(m, 24, 88, 432, 66, true);
+    mrect(m, 29, 93, 422, 56, false);
+    mcenter(m, &value, 108, "RELEASE SW1 NOW", true);
+    mcenter(m, &value, 164, "Hold 5s for Device status", true);
 
     /* Large centered QR code (174x174 px) */
-    mdraw_qr(m, (480 - QR_SIZE * 6) / 2, 232, 6);
-    mcenter(m, &value, 420, "Scan for " PRODUCT_NAME " Studio", true);
+    mdraw_qr(m, (480 - QR_SIZE * 6) / 2, 204, 6);
+    mcenter(m, &value, 386, "Scan for " PRODUCT_NAME " Studio", true);
 
-    /* BLE & Wi-Fi details */
-    mrect(m, 24, 466, 432, 3, true);
-    mdraw(m, &value, 24, 482, "BLE", true);
-    mright(m, &value, 456, 482, PRODUCT_NAME "-3.7", true);
+    /* BLE, Wi-Fi & Last Update details */
+    mrect(m, 24, 426, 432, 3, true);
+    mdraw(m, &value, 24, 440, "BLE", true);
+    mright(m, &value, 456, 440, PRODUCT_NAME, true);
 
-    mdraw(m, &value, 24, 522, "Wi-Fi IP", true);
-    mright(m, &value, 456, 522, (s && s->ip[0]) ? s->ip : "Connecting...", true);
+    mdraw(m, &value, 24, 474, "Wi-Fi IP", true);
+    mright(m, &value, 456, 474, (s && s->ip[0]) ? s->ip : "Connecting...", true);
+
+    mdraw(m, &value, 24, 508, "Updated", true);
+    mright(m, &value, 456, 508, (s && s->last_update[0]) ? s->last_update : "Not synced", true);
 
     /* Quick controls while awake */
-    mrect(m, 24, 570, 432, 2, true);
-    mdraw(m, &value, 24, 584, "SW1 Tap", true);
-    mright(m, &value, 456, 584, "Switch mode", true);
-    mdraw(m, &value, 24, 618, "SW1 Hold 2s", true);
-    mright(m, &value, 456, 618, "Sleep now", true);
+    mrect(m, 24, 548, 432, 2, true);
+    mdraw(m, &value, 24, 562, "SW1 Tap", true);
+    mright(m, &value, 456, 562, "Switch mode", true);
+    mdraw(m, &value, 24, 596, "SW1 Hold 2s", true);
+    mright(m, &value, 456, 596, "Sleep now", true);
 
     /* Footer */
     mrect(m, 0, 668, 480, 52, true);

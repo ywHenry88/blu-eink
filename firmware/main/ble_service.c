@@ -26,10 +26,12 @@
 #include "services/gatt/ble_svc_gatt.h"
 
 #include "version.h"
+#include "status_screen.h"
+#include <sys/time.h>
 
 static const char *TAG = "BLE_SVC";
 
-#define BLE_DEVICE_NAME PRODUCT_NAME "-3.7"
+#define BLE_DEVICE_NAME PRODUCT_NAME
 
 #define SIZE_PIC48   (EPD_WIDTH * EPD_HEIGHT)         /* 345,600 */
 #define SIZE_6COLOR  ((EPD_WIDTH * EPD_HEIGHT) / 2)   /* 172,800 */
@@ -146,6 +148,7 @@ static void ble_epd_worker(void *arg)
             if (job->slot == SLOT_CALENDAR) calendar_invalidate();
             slot_save(job->slot, job->mode, job->buf, job->len);
         }
+        status_record_update();
     }
 
     hal_epd_unlock();
@@ -281,6 +284,13 @@ static void handle_ctrl_command(const char *cmd)
             free(job);
             ble_notify_str("ERR:NO_MEM");
         }
+    } else if (strncmp(cmd, "TIME:", 5) == 0) {
+        long long ep = strtoll(cmd + 5, NULL, 10);
+        if (ep >= 1735689600LL && ep < 4133980800LL) {
+            struct timeval tv = { .tv_sec = (time_t)ep, .tv_usec = 0 };
+            settimeofday(&tv, NULL);
+        }
+        ble_notify_str("TIME_OK");
     } else if (strcmp(cmd, "STATUS") == 0) {
         char json[256];
         build_status_json(json, sizeof(json));

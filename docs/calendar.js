@@ -6,7 +6,7 @@ function calendarPlan({date, width:w, height:h, accent, holidays, title, target,
   const rows = Math.max(5, Math.ceil((count + first) / 7));
   const portrait = w < h;
   const red = "#c42e21", black = "#1f192b", white = "#ffffff";
-  const bg = ({red, blue:"#1945aa", green:"#36673f", yellow:"#f0d307", black})[accent] || red;
+  const bg = ({red, blue:"#1945aa", yellow:"#f0d307", black})[accent] || red;
   const fg = accent === "yellow" ? black : white;
   const commands = [];
   const box = (x,y,width,height,color) => commands.push(["box",x,y,width,height,color]);
@@ -22,7 +22,7 @@ function calendarPlan({date, width:w, height:h, accent, holidays, title, target,
     if (name) events.push({day,name});
     days.push({day, lunar:lunar.getDay() === 1 ? lm : ld, full:lm+ld, name});
   }
-  const blue = "#1945aa", green = "#36673f", yellow = "#f0d307";
+  const blue = "#1945aa", yellow = "#f0d307";
   const header = portrait ? 114 : 76;
   box(0,0,w,h,white);
   box(0,0,w,header,bg);
@@ -58,7 +58,7 @@ function calendarPlan({date, width:w, height:h, accent, holidays, title, target,
     const size = Math.min(portrait?44:36,Math.floor(rowH*.53));
     const small = Math.min(portrait?25:21,Math.floor(rowH*.34));
     label(x,y-small*.58,size,d.name?red:selected?black:ink(col),d.day,colW-6);
-    label(x,y+size*.49,small,selected?black:green,d.lunar,colW-6);
+    label(x,y+size*.49,small,black,d.lunar,colW-6);
     if (d.name) box(Math.round(x+colW/2)-9,Math.round(y-rowH/2)+5,7,7,red);
   }
   if (events.length) box(10,bottom+3,w-20,3,red);
@@ -89,7 +89,7 @@ function calendarPlan({date, width:w, height:h, accent, holidays, title, target,
         const ry = uy + (portrait ? (idx === 0 ? 42 : 80) : (idx === 0 ? 32 : 58));
         const by = ry + (portrait ? 12 : 9);
         const fill = isRemaining
-          ? (pct <= 15 ? red : pct <= 30 ? yellow : green)
+          ? (pct <= 15 ? red : pct <= 30 ? yellow : blue)
           : (pct >= 80 ? red : pct >= 60 ? yellow : blue);
         label(x0, ry, tSize, black, r.lbl + " " + pct + "%", colW2 * 0.56, "left");
         if (r.rst) label(x0 + colW2, ry, portrait ? 13 : 11, accentCol, r.rst, colW2 * 0.48, "right");
@@ -102,7 +102,7 @@ function calendarPlan({date, width:w, height:h, accent, holidays, title, target,
       { lbl: "5h", pct: usage.gem_cur, rst: usage.gem_cur_rst || "" },
       { lbl: "Wk", pct: usage.gem_wk,  rst: usage.gem_wk_rst || "" },
     ], false);
-    drawSide(half + 10, "AGY", "LEFT", green, [
+    drawSide(half + 10, "AGY", "LEFT", black, [
       { lbl: "5h", pct: usage.agy_5h, rst: usage.agy_5h_rst || "" },
       { lbl: "Wk", pct: usage.agy_wk, rst: usage.agy_wk_rst || "" },
     ], true);

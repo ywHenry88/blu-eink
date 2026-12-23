@@ -17,6 +17,7 @@ typedef struct {
     char gem_wk_rst[16];
     char agy_5h_rst[16];
     char agy_wk_rst[16];
+    char usage_url[128];
 } calendar_config_t;
 
 uint32_t calendar_until_midnight(time_t now);

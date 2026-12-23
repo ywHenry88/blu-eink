@@ -211,6 +211,7 @@ static bool show_status(bool setup)
     status.mv = battery_read_mv();
     status.percent = battery_mv_to_pct(status.mv);
     strlcpy(status.studio, wifi_pull_last_studio(), sizeof(status.studio));
+    status_format_last_update(status.last_update, sizeof(status.last_update));
     todo_hide();
     status_render(pixels, &status);
     hal_epd_display_init();
@@ -234,6 +235,7 @@ static bool show_connect_overlay(void)
         hal_epd_unlock();
         return false;
     }
+    status_format_last_update(status.last_update, sizeof(status.last_update));
     status_render_connect_mono(mono, &status);
     hal_epd_display_mono(mono);
     slot_set_status_shown(true);
@@ -367,7 +369,7 @@ void app_main(void)
             int nxt_p = photo_next(cur_p);
             ESP_LOGI(TAG, "SW1 double-click in photo: %d -> %d", cur_p, nxt_p);
             if (hal_epd_lock(true)) {
-                photo_display(nxt_p);
+                if (photo_display(nxt_p)) status_record_update();
                 hal_epd_unlock();
             }
             enter_deep_sleep(sleep_for_active_slot(0));
@@ -386,7 +388,7 @@ void app_main(void)
             }
         }
         if (hal_epd_lock(true)) {
-            slot_display(target, wifi_ok);
+            if (slot_display(target, wifi_ok)) status_record_update();
             hal_epd_unlock();
         }
         enter_deep_sleep(sleep_for_active_slot(0));
@@ -420,6 +422,7 @@ void app_main(void)
                         hal_epd_unlock();
                     }
                     if (err == ESP_OK) {
+                        status_record_update();
                         s_pull_fails = 0;
                         enter_deep_sleep(next_sleep_s);
                     }
@@ -445,7 +448,7 @@ void app_main(void)
                 ESP_LOGI(TAG, "Photo auto-slideshow: %d -> %d (every %lu s)",
                          cur_p, nxt_p, (unsigned long)psec);
                 if (hal_epd_lock(true)) {
-                    photo_display(nxt_p);
+                    if (photo_display(nxt_p)) status_record_update();
                     hal_epd_unlock();
                 }
                 enter_deep_sleep(psec);

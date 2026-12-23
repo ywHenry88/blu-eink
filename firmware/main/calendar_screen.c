@@ -180,7 +180,7 @@ bool calendar_render(uint8_t *raw, time_t now, const calendar_config_t *cfg)
         if (current) box(c,x-cw/2+2.5f,y-rh/2+2.5f,cw-4,rh-4,YELLOW);
         snprintf(buf,sizeof(buf),"%d",d);
         label(c,x+.5f,y-small*.58f+.5f,size,events[d]?RED:current?BLACK:ink(col),buf,cw-6,false);
-        label(c,x+.5f,y+size*.49f+.5f,small,current?BLACK:GREEN,
+        label(c,x+.5f,y+size*.49f+.5f,small,BLACK,
               lunar(day_number+d-today,NULL,0),cw-6,false);
         if (events[d]) {
             box(c,x+cw/2-8.5f,y-rh/2+5.5f,7,7,RED);
@@ -225,20 +225,20 @@ bool calendar_render(uint8_t *raw, time_t now, const calendar_config_t *cfg)
 
         /* Right: AGY (Remaining) */
         int rx = half + 10;
-        label(c, rx, y_hdr, h_sz, GREEN, "AGY", cw2 - 52, true);
+        label(c, rx, y_hdr, h_sz, BLACK, "AGY", cw2 - 52, true);
         label_right(c, rx + cw2, y_hdr, r_sz, BLACK, "LEFT", 52);
 
         snprintf(buf, sizeof(buf), "5h %u%%", (unsigned)cfg->agy_5h);
         label(c, rx, y_r1, t_sz, BLACK, buf, cw2 * 56 / 100, true);
-        if (cfg->agy_5h_rst[0]) label_right(c, rx + cw2, y_r1, r_sz, GREEN, cfg->agy_5h_rst, cw2 * 48 / 100);
+        if (cfg->agy_5h_rst[0]) label_right(c, rx + cw2, y_r1, r_sz, BLACK, cfg->agy_5h_rst, cw2 * 48 / 100);
         draw_usage_bar(c, rx, y_r1 + bar_dy, cw2, bar_h, cfg->agy_5h,
-                       cfg->agy_5h <= 15 ? RED : cfg->agy_5h <= 30 ? YELLOW : GREEN);
+                       cfg->agy_5h <= 15 ? RED : cfg->agy_5h <= 30 ? YELLOW : BLUE);
 
         snprintf(buf, sizeof(buf), "Wk %u%%", (unsigned)cfg->agy_wk);
         label(c, rx, y_r2, t_sz, BLACK, buf, cw2 * 56 / 100, true);
-        if (cfg->agy_wk_rst[0]) label_right(c, rx + cw2, y_r2, r_sz, GREEN, cfg->agy_wk_rst, cw2 * 48 / 100);
+        if (cfg->agy_wk_rst[0]) label_right(c, rx + cw2, y_r2, r_sz, BLACK, cfg->agy_wk_rst, cw2 * 48 / 100);
         draw_usage_bar(c, rx, y_r2 + bar_dy, cw2, bar_h, cfg->agy_wk,
-                       cfg->agy_wk <= 15 ? RED : cfg->agy_wk <= 30 ? YELLOW : GREEN);
+                       cfg->agy_wk <= 15 ? RED : cfg->agy_wk <= 30 ? YELLOW : BLUE);
     }
     if (footer) {
         int diff=cfg->target_day-day_number, days=diff<0?-diff:diff;
