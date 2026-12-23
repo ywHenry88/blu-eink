@@ -40,6 +40,8 @@ static uint32_t          s_sleep_timeout_s  = CONFIG_EINK_IDLE_SLEEP_SEC;
 
 static RTC_DATA_ATTR status_info_t status;
 static RTC_DATA_ATTR uint8_t s_pull_fails;
+static RTC_DATA_ATTR uint8_t s_cal_fails;
+static uint8_t s_boot_wake_cause = 0;
 
 static void on_activity(void)      { s_last_activity_us = esp_timer_get_time(); }
 static void on_sleep_request(void) { s_sleep_requested = true; }
@@ -126,6 +128,11 @@ static void enter_deep_sleep(uint32_t timer_sec)
         ESP_LOGI(TAG, "Entering deep sleep (press SW1 to wake)...");
     }
 
+    /* Record battery & wake history in NVS before tearing down peripherals. */
+    int sleep_mv = battery_read_mv();
+    bat_log_record(s_boot_wake_cause, sleep_mv, battery_mv_to_pct(sleep_mv),
+                   (uint8_t)slot_get_active(), timer_sec);
+
     /* Wait for any active EPD refresh to finish before tearing down BLE/HTTP/Wi-Fi/SPI. */
     bool locked = hal_epd_lock(true);
     eink_ble_stop();
@@ -134,6 +141,7 @@ static void enter_deep_sleep(uint32_t timer_sec)
     hal_epd_sleep();
     hal_epd_deinit();
     if (locked) hal_epd_unlock();
+    battery_deinit();
     ext_flash_deep_power_down();
 
     /* Ensure SW1 is released before arming active-low EXT0 wakeup. */
@@ -144,6 +152,7 @@ static void enter_deep_sleep(uint32_t timer_sec)
         ESP_LOGW(TAG, "SW1 stuck LOW after 5 s; skipping EXT0 wakeup");
         if (timer_sec == 0) esp_sleep_enable_timer_wakeup(60ULL * 1000000ULL);
     }
+    esp_sleep_pd_config(ESP_PD_DOMAIN_XTAL, ESP_PD_OPTION_OFF);
     esp_deep_sleep_start();
 }
 
@@ -163,7 +172,15 @@ static uint32_t sleep_for_active_slot(uint32_t retry_s)
     if (active == SLOT_CALENDAR) {
         if (!calendar_active()) return 0;
         time_t now = time(NULL);
-        return now >= 1735689600 ? calendar_until_midnight(now) + 5 : 3600;
+        if (now >= 1735689600) {
+            s_cal_fails = 0;
+            return calendar_until_midnight(now) + 5;
+        }
+        /* Clock unavailable: back off 1h -> 3h -> 6h -> 12h so Wi-Fi/SNTP outages don't drain battery. */
+        static const uint32_t cal_steps[] = { 3600, 10800, 21600, 43200 };
+        uint32_t wait_s = cal_steps[s_cal_fails < 4 ? s_cal_fails : 3];
+        if (s_cal_fails < 4) s_cal_fails++;
+        return wait_s;
     }
     if (active == SLOT_PHOTO) {
         uint32_t psec = wifi_pull_get_interval();
@@ -300,6 +317,7 @@ void app_main(void)
     gpio_config(&btn_cfg);
 
     esp_sleep_wakeup_cause_t wake_cause = esp_sleep_get_wakeup_cause();
+    s_boot_wake_cause = (uint8_t)wake_cause;
     int64_t press_start = (wake_cause == ESP_SLEEP_WAKEUP_EXT0) ? 0 : esp_timer_get_time();
     int64_t held = measure_hold(wake_cause == ESP_SLEEP_WAKEUP_EXT0, SW1_SETUP_US);
     bool setup_hold = false;
@@ -330,6 +348,9 @@ void app_main(void)
              PRODUCT_NAME, FW_VERSION,
              (int)wake_cause, (long long)(held / 1000), slot_name(slot_get_active()),
              bat_mv, battery_mv_to_pct(bat_mv));
+    if (wake_cause == ESP_SLEEP_WAKEUP_UNDEFINED) {
+        bat_log_dump_serial();
+    }
 
     char pull_url[192] = { 0 };
     bool has_pull_url = wifi_pull_get_url(pull_url, sizeof(pull_url));
@@ -500,7 +521,8 @@ void app_main(void)
 
         bool down = !gpio_get_level(PIN_WAKE_BUTTON);
         sw1_action_t action = sw1_poll(&button, down, esp_timer_get_time());
-        if (down || eink_ble_is_connected()) on_activity();
+        /* Only button presses or actual BLE/HTTP transfers reset idle sleep; an idle BLE connection must not keep Wi-Fi+BLE awake forever. */
+        if (down) on_activity();
 
         if (action == SW1_STATUS) {
             remember_network();

@@ -121,15 +121,23 @@ function extractGeminiWindows(data) {
 
   const nowSec = Math.floor(Date.now() / 1000);
   const payload = {};
+  let bestCur = null;
+  let bestWk = null;
   for (const r of candidates) {
     const delta = r.resetSec - nowSec;
-    if (r.winId === 1 || (r.winId !== 2 && delta <= 12 * 3600)) {
-      payload.gem_cur = r.pct;
-      payload.gem_cur_ts = r.resetSec;
-    } else if (r.winId === 2 || delta > 12 * 3600) {
-      payload.gem_wk = r.pct;
-      payload.gem_wk_ts = r.resetSec;
+    if (r.winId === 1 || (r.winId !== 2 && delta > 0 && delta <= 12 * 3600)) {
+      if (!bestCur || r.resetSec < bestCur.resetSec) bestCur = r;
+    } else if (r.winId === 2 || delta > 36 * 3600) {
+      if (!bestWk || r.resetSec > bestWk.resetSec) bestWk = r;
     }
+  }
+  if (bestCur) {
+    payload.gem_cur = bestCur.pct;
+    payload.gem_cur_ts = bestCur.resetSec;
+  }
+  if (bestWk) {
+    payload.gem_wk = bestWk.pct;
+    payload.gem_wk_ts = bestWk.resetSec;
   }
   return Object.keys(payload).length > 0 ? payload : null;
 }

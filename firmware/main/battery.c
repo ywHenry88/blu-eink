@@ -3,7 +3,11 @@
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_log.h"
+#include "nvs.h"
 #include "sdkconfig.h"
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
 
 static const char *TAG = "BATTERY";
 
@@ -43,6 +47,117 @@ void battery_init(void)
         s_cali_ok = true;
     }
 #endif
+}
+
+void battery_deinit(void)
+{
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+    if (s_cali_handle) {
+        adc_cali_delete_scheme_curve_fitting(s_cali_handle);
+        s_cali_handle = NULL;
+    }
+    s_cali_ok = false;
+#endif
+    if (s_adc_handle) {
+        adc_oneshot_del_unit(s_adc_handle);
+        s_adc_handle = NULL;
+    }
+}
+
+/* --- Persistent 32-entry NVS Battery & Wake Ring Log --- */
+#define BAT_LOG_MAX 32
+typedef struct __attribute__((packed)) {
+    uint32_t ts;
+    uint16_t mv;
+    uint8_t  pct;
+    uint8_t  wake_slot; /* low nibble = wake_cause, high nibble = slot */
+    uint32_t sleep_sec;
+} bat_log_entry_t;
+
+typedef struct __attribute__((packed)) {
+    uint16_t count;
+    uint16_t head;
+    bat_log_entry_t entries[BAT_LOG_MAX];
+} bat_log_ring_t;
+
+static bool load_bat_ring(bat_log_ring_t *ring)
+{
+    memset(ring, 0, sizeof(*ring));
+    nvs_handle_t nvs;
+    if (nvs_open("eink_cfg", NVS_READONLY, &nvs) != ESP_OK) return false;
+    size_t sz = sizeof(*ring);
+    bool ok = (nvs_get_blob(nvs, "bat_log_v1", ring, &sz) == ESP_OK && sz == sizeof(*ring));
+    nvs_close(nvs);
+    if (!ok || ring->count > BAT_LOG_MAX || ring->head >= BAT_LOG_MAX) {
+        memset(ring, 0, sizeof(*ring));
+        return false;
+    }
+    return true;
+}
+
+void bat_log_record(uint8_t wake_cause, int mv, int pct, uint8_t slot, uint32_t sleep_sec)
+{
+    bat_log_ring_t ring;
+    load_bat_ring(&ring);
+    bat_log_entry_t *e = &ring.entries[ring.head];
+    time_t now = time(NULL);
+    e->ts = (now > 0) ? (uint32_t)now : 0;
+    e->mv = (mv > 0 && mv < 65535) ? (uint16_t)mv : 0;
+    e->pct = (pct >= 0 && pct <= 100) ? (uint8_t)pct : 0;
+    e->wake_slot = (uint8_t)((wake_cause & 0x0F) | ((slot & 0x0F) << 4));
+    e->sleep_sec = sleep_sec;
+    ring.head = (uint16_t)((ring.head + 1) % BAT_LOG_MAX);
+    if (ring.count < BAT_LOG_MAX) ring.count++;
+
+    nvs_handle_t nvs;
+    if (nvs_open("eink_cfg", NVS_READWRITE, &nvs) == ESP_OK) {
+        if (nvs_set_blob(nvs, "bat_log_v1", &ring, sizeof(ring)) == ESP_OK) {
+            nvs_commit(nvs);
+        }
+        nvs_close(nvs);
+    }
+}
+
+void bat_log_dump_serial(void)
+{
+    bat_log_ring_t ring;
+    if (!load_bat_ring(&ring) || ring.count == 0) {
+        ESP_LOGI(TAG, "Battery log: empty");
+        return;
+    }
+    int show = ring.count < 10 ? ring.count : 10;
+    int start = (ring.head - show + BAT_LOG_MAX) % BAT_LOG_MAX;
+    ESP_LOGI(TAG, "Battery log (last %d of %u wakes):", show, (unsigned)ring.count);
+    for (int i = 0; i < show; i++) {
+        const bat_log_entry_t *e = &ring.entries[(start + i) % BAT_LOG_MAX];
+        ESP_LOGI(TAG, "  #%d ts=%lu mv=%u (%u%%) wake=%u slot=%u sleep=%lu s",
+                 i + 1, (unsigned long)e->ts, (unsigned)e->mv, (unsigned)e->pct,
+                 (unsigned)(e->wake_slot & 0x0F), (unsigned)((e->wake_slot >> 4) & 0x0F),
+                 (unsigned long)e->sleep_sec);
+    }
+}
+
+size_t bat_log_to_json(char *out, size_t out_len)
+{
+    if (!out || out_len < 4) return 0;
+    bat_log_ring_t ring;
+    load_bat_ring(&ring);
+    size_t pos = 0;
+    pos += (size_t)snprintf(out + pos, out_len - pos, "[");
+    int start = (ring.count < BAT_LOG_MAX) ? 0 : ring.head;
+    for (int i = 0; i < ring.count; i++) {
+        const bat_log_entry_t *e = &ring.entries[(start + i) % BAT_LOG_MAX];
+        int n = snprintf(out + pos, out_len - pos,
+                         "%s{\"ts\":%lu,\"mv\":%u,\"pct\":%u,\"wake\":%u,\"slot\":%u,\"sleep_s\":%lu}",
+                         i ? "," : "",
+                         (unsigned long)e->ts, (unsigned)e->mv, (unsigned)e->pct,
+                         (unsigned)(e->wake_slot & 0x0F), (unsigned)((e->wake_slot >> 4) & 0x0F),
+                         (unsigned long)e->sleep_sec);
+        if (n <= 0 || pos + (size_t)n >= out_len - 2) break;
+        pos += (size_t)n;
+    }
+    pos += (size_t)snprintf(out + pos, out_len - pos, "]");
+    return pos;
 }
 
 int battery_read_mv(void)

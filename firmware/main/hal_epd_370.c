@@ -776,6 +776,12 @@ void hal_epd_sleep(void)
     }
 
     epd_wait_busy(BUSY_TIMEOUT_INIT_MS);
+    /* Guarantee charge pump / HV booster is OFF before Deep Sleep (important after fast mono). */
+    EPD_W21_WriteCMD(POF);   // 0x02 Power OFF
+    EPD_W21_WriteDATA(0x00);
+    epd_wait_busy(BUSY_TIMEOUT_POWER_MS);
+    vTaskDelay(20 / portTICK_PERIOD_MS);
+
     EPD_W21_WriteCMD(DSLP);  // 0x07
     EPD_W21_WriteDATA(0xA5);
     vTaskDelay(100 / portTICK_PERIOD_MS);
@@ -804,17 +810,28 @@ void hal_epd_deinit(void)
     }
     spi_bus_free(EPD_SPI_HOST);
 
-    gpio_config_t io_conf =
+    /* Pull EPD control/SPI inputs LOW so nothing floats on always-on 3V3 during deep sleep. */
+    gpio_config_t pd_conf =
     {
-        .pin_bit_mask = (1ULL << EPD_BUSY_PIN) | (1ULL << EPD_RST_PIN) |
-        (1ULL << EPD_DC_PIN)   | (1ULL << EPD_CS_PIN) |
-        (1ULL << EPD_SCK_PIN)  | (1ULL << EPD_SDIN_PIN),
+        .pin_bit_mask = (1ULL << EPD_RST_PIN)  | (1ULL << EPD_DC_PIN) |
+                        (1ULL << EPD_CS_PIN)   | (1ULL << EPD_SCK_PIN) |
+                        (1ULL << EPD_SDIN_PIN),
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_ENABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    gpio_config(&pd_conf);
+
+    gpio_config_t busy_conf =
+    {
+        .pin_bit_mask = (1ULL << EPD_BUSY_PIN),
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type = GPIO_INTR_DISABLE,
     };
-    gpio_config(&io_conf);
+    gpio_config(&busy_conf);
 
     m_mono_inited = false;   // 释放后需重新初始化 spectra
 

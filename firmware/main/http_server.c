@@ -416,6 +416,22 @@ static esp_err_t photo_delete_post_handler(httpd_req_t *req)
     return httpd_resp_sendstr(req, ok ? "{\"ok\":true}" : "{\"ok\":false}");
 }
 
+static esp_err_t batlog_get_handler(httpd_req_t *req)
+{
+    touch_activity();
+    set_cors_headers(req);
+    char *json = heap_caps_malloc(2560, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!json) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "OOM");
+        return ESP_FAIL;
+    }
+    bat_log_to_json(json, 2560);
+    httpd_resp_set_type(req, "application/json");
+    esp_err_t err = httpd_resp_sendstr(req, json);
+    heap_caps_free(json);
+    return err;
+}
+
 static esp_err_t root_get_handler(httpd_req_t *req)
 {
     touch_activity();
@@ -464,7 +480,7 @@ esp_err_t eink_http_server_start(const eink_http_callbacks_t *cbs)
     config.stack_size = 8192;
     config.recv_wait_timeout = 30;
     config.send_wait_timeout = 30;
-    config.max_uri_handlers = 14;
+    config.max_uri_handlers = 16;
 
     httpd_handle_t server = NULL;
     esp_err_t err = httpd_start(&server, &config);
@@ -476,6 +492,7 @@ esp_err_t eink_http_server_start(const eink_http_callbacks_t *cbs)
     const httpd_uri_t uris[] = {
         { .uri = "/",             .method = HTTP_GET,     .handler = root_get_handler },
         { .uri = "/status",       .method = HTTP_GET,     .handler = status_get_handler },
+        { .uri = "/api/batlog",   .method = HTTP_GET,     .handler = batlog_get_handler },
         { .uri = "/photos",       .method = HTTP_GET,     .handler = photos_get_handler },
         { .uri = "/photo",        .method = HTTP_GET,     .handler = photo_get_handler },
         { .uri = "/photo/show",   .method = HTTP_POST,    .handler = photo_show_post_handler },
