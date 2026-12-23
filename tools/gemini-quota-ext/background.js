@@ -1,7 +1,16 @@
 const ALARM_NAME = "hkeink_gemini_poll";
 const POLL_MINUTES = 5;
 const LOCAL_ENDPOINT = "http://127.0.0.1:18787/update";
+const DEBUG_ENDPOINT = "http://127.0.0.1:18787/debug";
 const DNR_RULE_ID = 101;
+
+function sendDebug(obj) {
+  fetch(DEBUG_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(obj)
+  }).catch(() => {});
+}
 
 function setBadge(text, color, title) {
   try {
@@ -109,6 +118,7 @@ async function pollGeminiQuota() {
       credentials: "include"
     });
     if (!appResp.ok) {
+      sendDebug({ stage: "app", status: appResp.status, url: appResp.url });
       setBadge("AUTH", "#d93025", `Sign in to gemini.google.com in Chrome (HTTP ${appResp.status})`);
       return;
     }
@@ -117,6 +127,7 @@ async function pollGeminiQuota() {
     const blM = html.match(/"cfb2h":"([^"]+)"/);
     const sidM = html.match(/"FdrFJe":"([^"]+)"/);
     if (!atM) {
+      sendDebug({ stage: "token", foundAt: false, url: appResp.url, htmlLen: html.length });
       setBadge("AUTH", "#d93025", "Not signed in to gemini.google.com in this Chrome profile.");
       return;
     }
@@ -147,6 +158,12 @@ async function pollGeminiQuota() {
     const parsed = parseBatchexecuteRows(rpcText);
     const payload = parsed ? extractGeminiWindows(parsed) : null;
     if (!payload) {
+      sendDebug({
+        stage: "parse",
+        rpcStatus: rpcResp.status,
+        hasParsed: !!parsed,
+        sample: parsed ? JSON.stringify(parsed).slice(0, 350) : rpcText.slice(0, 250)
+      });
       setBadge("--", "#5f6368", "Gemini qpEbW returned no compute quota rows.");
       return;
     }
@@ -166,6 +183,7 @@ async function pollGeminiQuota() {
       `HkEink Synced (${now}) — Gemini ${u.gem_cur ?? "?"}%/${u.gem_wk ?? "?"}% · AGY ${u.agy_5h ?? "?"}%/${u.agy_wk ?? "?"}%`
     );
   } catch (err) {
+    sendDebug({ stage: "exception", error: String(err) });
     setBadge("ERR", "#d93025", `HkEink poll error: ${err}`);
   }
 }

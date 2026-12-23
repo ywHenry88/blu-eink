@@ -162,14 +162,21 @@ def schedule_push() -> None:
     _push_timer.start()
 
 
+def _usage_sig(u: dict) -> tuple:
+    # When AGY 5h is 100%, its rolling reset time ticks forward every poll; ignore drift until <100%.
+    agy_5h_rst = "" if u.get("agy_5h") == 100 else u.get("agy_5h_rst")
+    agy_wk_rst = "" if u.get("agy_wk") == 100 else u.get("agy_wk_rst")
+    return (
+        u.get("gem_cur"), u.get("gem_cur_rst"),
+        u.get("gem_wk"), u.get("gem_wk_rst"),
+        u.get("agy_5h"), agy_5h_rst,
+        u.get("agy_wk"), agy_wk_rst,
+    )
+
+
 def merge_update(payload: dict) -> tuple[dict, bool]:
     cur = load_usage()
-    before_sig = (
-        cur.get("gem_cur"), cur.get("gem_cur_rst"), cur.get("gem_cur_ts"),
-        cur.get("gem_wk"), cur.get("gem_wk_rst"), cur.get("gem_wk_ts"),
-        cur.get("agy_5h"), cur.get("agy_5h_rst"), cur.get("agy_5h_ts"),
-        cur.get("agy_wk"), cur.get("agy_wk_rst"), cur.get("agy_wk_ts"),
-    )
+    before_sig = _usage_sig(cur)
 
     for k in ("gem_cur", "gem_wk", "agy_5h", "agy_wk"):
         if k in payload and payload[k] is not None:
@@ -193,12 +200,7 @@ def merge_update(payload: dict) -> tuple[dict, bool]:
         elif rst_key in payload and payload[rst_key]:
             cur[rst_key] = str(payload[rst_key]).strip()[:14]
 
-    after_sig = (
-        cur.get("gem_cur"), cur.get("gem_cur_rst"), cur.get("gem_cur_ts"),
-        cur.get("gem_wk"), cur.get("gem_wk_rst"), cur.get("gem_wk_ts"),
-        cur.get("agy_5h"), cur.get("agy_5h_rst"), cur.get("agy_5h_ts"),
-        cur.get("agy_wk"), cur.get("agy_wk_rst"), cur.get("agy_wk_ts"),
-    )
+    after_sig = _usage_sig(cur)
     changed = after_sig != before_sig
     if changed:
         cur["updated_ts"] = int(time.time())
@@ -293,6 +295,15 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(404, {"ok": False})
 
     def do_POST(self) -> None:
+        if self.path.startswith("/debug"):
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(min(length, 4096)).decode("utf-8", errors="replace")
+                logging.info("EXT_DEBUG: %s", raw[:600])
+                self._send_json(200, {"ok": True})
+            except Exception:
+                self._send_json(400, {"ok": False})
+            return
         if not self.path.startswith("/update"):
             self._send_json(404, {"ok": False})
             return
