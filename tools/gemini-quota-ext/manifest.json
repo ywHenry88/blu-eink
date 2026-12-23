@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "HkEink Gemini Background Quota Sync",
+  "version": "2.0.0",
+  "description": "Polls Gemini 5h & weekly usage silently every 5 minutes in the background (no Gemini tab or Usage page needed) and syncs to HkEink.",
+  "permissions": [
+    "alarms",
+    "declarativeNetRequestWithHostAccess"
+  ],
+  "host_permissions": [
+    "https://gemini.google.com/*",
+    "http://127.0.0.1:18787/*"
+  ],
+  "action": {
+    "default_title": "HkEink Gemini Background Quota Sync (Click to poll now)"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}
