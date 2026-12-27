@@ -41,7 +41,34 @@ static uint32_t          s_sleep_timeout_s  = CONFIG_EINK_IDLE_SLEEP_SEC;
 static RTC_DATA_ATTR status_info_t status;
 static RTC_DATA_ATTR uint8_t s_pull_fails;
 static RTC_DATA_ATTR uint8_t s_cal_fails;
+static RTC_DATA_ATTR int64_t  s_sleep_epoch;
+static RTC_DATA_ATTR uint32_t s_sleep_req_s;
+static RTC_DATA_ATTR float    s_rc_scale;
 static uint8_t s_boot_wake_cause = 0;
+
+static void calibrate_rc_clock(void)
+{
+    time_t now = time(NULL);
+    if (now < 1735689600 || s_sleep_epoch < 1735689600 || s_sleep_req_s < 3600) return;
+    int64_t elapsed = (int64_t)now - s_sleep_epoch;
+    if (elapsed >= 1800 && elapsed <= (int64_t)s_sleep_req_s * 2) {
+        float meas = (float)s_sleep_req_s / (float)elapsed;
+        if (meas >= 0.93f && meas <= 1.08f) {
+            s_rc_scale = (s_rc_scale < 0.90f || s_rc_scale > 1.10f)
+                         ? meas : (0.7f * s_rc_scale + 0.3f * meas);
+            ESP_LOGI(TAG, "RC sleep drift calibrated: req=%lu s, actual=%lld s -> scale=%.4f",
+                     (unsigned long)s_sleep_req_s, (long long)elapsed, s_rc_scale);
+        }
+    }
+    s_sleep_epoch = 0;
+    s_sleep_req_s = 0;
+}
+
+static uint32_t scale_rc_sleep(uint32_t real_sec)
+{
+    float sc = (s_rc_scale >= 0.93f && s_rc_scale <= 1.08f) ? s_rc_scale : 1.0f;
+    return (uint32_t)((double)real_sec * (double)sc + 0.5);
+}
 
 static void on_activity(void)      { s_last_activity_us = esp_timer_get_time(); }
 static void on_sleep_request(void) { s_sleep_requested = true; }
@@ -101,10 +128,20 @@ static void ext_flash_deep_power_down(void)
     esp_rom_delay_us(10);
 
     gpio_config_t in_cfg = {
-        .pin_bit_mask = (1ULL << PIN_FLASH_SCLK) | (1ULL << PIN_FLASH_MOSI) | (1ULL << PIN_FLASH_MISO),
+        .pin_bit_mask = (1ULL << PIN_FLASH_SCLK) | (1ULL << PIN_FLASH_MOSI),
         .mode = GPIO_MODE_INPUT,
+        .pull_down_en = GPIO_PULLDOWN_ENABLE,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
     };
     gpio_config(&in_cfg);
+
+    gpio_config_t miso_off = {
+        .pin_bit_mask = (1ULL << PIN_FLASH_MISO),
+        .mode = GPIO_MODE_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+    };
+    gpio_config(&miso_off);
 
     gpio_hold_en(PIN_FLASH_CS);
     gpio_deep_sleep_hold_en();
@@ -133,6 +170,10 @@ static void enter_deep_sleep(uint32_t timer_sec)
     bat_log_record(s_boot_wake_cause, sleep_mv, battery_mv_to_pct(sleep_mv),
                    (uint8_t)slot_get_active(), timer_sec);
 
+    time_t sleep_now = time(NULL);
+    s_sleep_epoch = (sleep_now >= 1735689600 && timer_sec > 0) ? (int64_t)sleep_now : 0;
+    s_sleep_req_s = timer_sec;
+
     /* Wait for any active EPD refresh to finish before tearing down BLE/HTTP/Wi-Fi/SPI. */
     bool locked = hal_epd_lock(true);
     eink_ble_stop();
@@ -144,10 +185,13 @@ static void enter_deep_sleep(uint32_t timer_sec)
     battery_deinit();
     ext_flash_deep_power_down();
 
-    /* Ensure SW1 is released before arming active-low EXT0 wakeup. */
+    /* Ensure SW1 is released before arming active-low EXT0 wakeup.
+     * PCB has external 10 kOhm pull-up R13 on GPIO0, so disable internal RTC pulls. */
     wait_button_release(5000);
     if (gpio_get_level(PIN_WAKE_BUTTON)) {
         esp_sleep_enable_ext0_wakeup(PIN_WAKE_BUTTON, 0);
+        rtc_gpio_pullup_dis(PIN_WAKE_BUTTON);
+        rtc_gpio_pulldown_dis(PIN_WAKE_BUTTON);
     } else {
         ESP_LOGW(TAG, "SW1 stuck LOW after 5 s; skipping EXT0 wakeup");
         if (timer_sec == 0) esp_sleep_enable_timer_wakeup(60ULL * 1000000ULL);
@@ -173,7 +217,8 @@ static uint32_t sleep_for_active_slot(uint32_t retry_s)
         time_t now = time(NULL);
         if (now >= 1735689600) {
             s_cal_fails = 0;
-            return calendar_until_midnight(now) + 5;
+            /* Target 00:01:00 HKT (+60 s margin) scaled by learned RC drift so slow RTC never misses midnight. */
+            return scale_rc_sleep(calendar_until_midnight(now) + 60);
         }
         /* Clock unavailable: back off 1h -> 3h -> 6h -> 12h so Wi-Fi/SNTP outages don't drain battery. */
         static const uint32_t cal_steps[] = { 3600, 10800, 21600, 43200 };
@@ -421,9 +466,10 @@ void app_main(void)
         if (active == SLOT_CALENDAR && calendar_active()) {
             if (wifi_manager_start_sta_only(8000) == ESP_OK) remember_network();
             if (hal_epd_lock(true)) {
-                calendar_offline(wifi_manager_is_connected());
+                calendar_offline_timer(wifi_manager_is_connected());
                 hal_epd_unlock();
             }
+            if (wifi_manager_is_connected()) calibrate_rc_clock();
             enter_deep_sleep(sleep_for_active_slot(0));
         }
         if (active == SLOT_PHOTO) {

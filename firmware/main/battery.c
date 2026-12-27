@@ -3,6 +3,7 @@
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_log.h"
+#include "driver/gpio.h"
 #include "nvs.h"
 #include "sdkconfig.h"
 #include <stdio.h>
@@ -62,6 +63,14 @@ void battery_deinit(void)
         adc_oneshot_del_unit(s_adc_handle);
         s_adc_handle = NULL;
     }
+    gpio_config_t adc_off = {
+        .pin_bit_mask = (1ULL << GPIO_NUM_4),
+        .mode = GPIO_MODE_DISABLE,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    gpio_config(&adc_off);
 }
 
 /* --- Persistent 32-entry NVS Battery & Wake Ring Log --- */

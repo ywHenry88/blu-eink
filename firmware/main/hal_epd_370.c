@@ -597,6 +597,8 @@ void hal_epd_init(void)
     io_conf.pull_down_en = GPIO_PULLDOWN_DISABLE;
     io_conf.pull_up_en = GPIO_PULLUP_DISABLE;
     gpio_config(&io_conf);
+    gpio_hold_dis(EPD_RST_PIN);
+    gpio_hold_dis(EPD_CS_PIN);
 
     m_epd_awake = false;
     m_mono_inited = false;
@@ -810,12 +812,26 @@ void hal_epd_deinit(void)
     }
     spi_bus_free(EPD_SPI_HOST);
 
-    /* Pull EPD control/SPI inputs LOW so nothing floats on always-on 3V3 during deep sleep. */
+    /* Keep active-low RST and CS held HIGH so JD7601 stays in ~1 uA DSLP on always-on 3V3.
+     * Pulling RST LOW wakes JD7601 out of DSLP and holds it in reset (~1 mA continuous draw!). */
+    EPD_W21_RST_1;
+    EPD_W21_CS_1;
+    gpio_config_t hold_conf =
+    {
+        .pin_bit_mask = (1ULL << EPD_RST_PIN) | (1ULL << EPD_CS_PIN),
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    gpio_config(&hold_conf);
+    gpio_hold_en(EPD_RST_PIN);
+    gpio_hold_en(EPD_CS_PIN);
+
+    /* Pull EPD data/clock inputs LOW so nothing floats on always-on 3V3 during deep sleep. */
     gpio_config_t pd_conf =
     {
-        .pin_bit_mask = (1ULL << EPD_RST_PIN)  | (1ULL << EPD_DC_PIN) |
-                        (1ULL << EPD_CS_PIN)   | (1ULL << EPD_SCK_PIN) |
-                        (1ULL << EPD_SDIN_PIN),
+        .pin_bit_mask = (1ULL << EPD_DC_PIN) | (1ULL << EPD_SCK_PIN) | (1ULL << EPD_SDIN_PIN),
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_ENABLE,
@@ -823,10 +839,11 @@ void hal_epd_deinit(void)
     };
     gpio_config(&pd_conf);
 
+    /* Disable BUSY input buffer during deep sleep to eliminate leakage. */
     gpio_config_t busy_conf =
     {
         .pin_bit_mask = (1ULL << EPD_BUSY_PIN),
-        .mode = GPIO_MODE_INPUT,
+        .mode = GPIO_MODE_DISABLE,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type = GPIO_INTR_DISABLE,

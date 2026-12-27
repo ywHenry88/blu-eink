@@ -3,6 +3,6 @@
 
 #define PRODUCT_NAME       "HkEink"
 #define PRODUCT_NAME_UPPER "HKEINK"
-#define FW_VERSION         "2.4.1"
+#define FW_VERSION         "2.5.0"
 
 #endif /* HKEINK_VERSION_H */

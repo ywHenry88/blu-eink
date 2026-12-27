@@ -251,14 +251,33 @@ static bool fetch_live_usage(calendar_config_t *cfg)
     return updated;
 }
 
-bool calendar_offline(bool connected)
+static bool calendar_run(bool connected, bool is_midnight_timer)
 {
     if (!calendar_active()) return false;
-    bool usage_updated = false;
     if (connected) {
         if (!sync_sntp_server("pool.ntp.org", 3000)) {
             sync_sntp_server("stdtime.gov.hk", 3000);
         }
+    }
+    time_t now = time(NULL);
+    if (is_midnight_timer && now >= 1735689600) {
+        uint32_t rem = calendar_until_midnight(now);
+        if (rem > 0 && rem <= 45) {
+            /* Woke a few seconds early (or RTC slightly slow): wait until past 00:00:03 HKT. */
+            ESP_LOGI(TAG, "Woke %lu s before midnight; waiting %lu s for date rollover",
+                     (unsigned long)rem, (unsigned long)(rem + 3));
+            vTaskDelay(pdMS_TO_TICKS((rem + 3) * 1000));
+            now = time(NULL);
+        } else if (s_rendered_day == hk_day(now) && rem <= 7200) {
+            /* RC slow-clock drift woke us early (e.g. 23:10-23:59): skip usage fetch & EPD redraw
+             * and go straight back to sleep until 00:01 HKT. */
+            ESP_LOGI(TAG, "Woke %lu s before midnight on rendered day %d; skipping early redraw",
+                     (unsigned long)rem, s_rendered_day);
+            return true;
+        }
+    }
+    bool usage_updated = false;
+    if (connected) {
         calendar_config_t refreshed = config;
         if (fetch_live_usage(&refreshed)) {
             if (memcmp(&refreshed, &config, sizeof(config)) != 0) {
@@ -267,7 +286,6 @@ bool calendar_offline(bool connected)
             }
         }
     }
-    time_t now=time(NULL);
     if (!usage_updated && now >= 1735689600 && s_rendered_day == hk_day(now)) {
         ESP_LOGI(TAG, "Calendar already showing today (day %d), skipping redraw", s_rendered_day);
         return true;
@@ -287,4 +305,14 @@ bool calendar_offline(bool connected)
     }
     heap_caps_free(raw);
     return ok;
+}
+
+bool calendar_offline(bool connected)
+{
+    return calendar_run(connected, false);
+}
+
+bool calendar_offline_timer(bool connected)
+{
+    return calendar_run(connected, true);
 }
