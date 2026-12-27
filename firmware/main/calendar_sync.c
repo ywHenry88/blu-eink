@@ -29,12 +29,36 @@ bool calendar_active(void)
         nvs_handle_t handle;
         if (nvs_open("eink_cfg", NVS_READONLY, &handle)==ESP_OK) {
             size_t size=sizeof(config);
-            enabled=nvs_get_blob(handle,"calendar_v3",&config,&size)==ESP_OK && size==sizeof(config);
+            enabled=nvs_get_blob(handle,"calendar_v4",&config,&size)==ESP_OK && size==sizeof(config);
             if (!enabled) {
-                memset(&config, 0, sizeof(config));
-                size = offsetof(calendar_config_t, usage_url);
-                enabled = nvs_get_blob(handle, "calendar_v2", &config, &size) == ESP_OK &&
-                          size == offsetof(calendar_config_t, usage_url);
+                typedef struct {
+                    uint8_t orientation, accent;
+                    char title[65];
+                    int32_t target_day;
+                    uint8_t usage_enabled, gem_cur, gem_wk, agy_5h, agy_wk;
+                    char gem_cur_rst[16], gem_wk_rst[16], agy_5h_rst[16], agy_wk_rst[16];
+                    char usage_url[128];
+                } cal_v3_t;
+                cal_v3_t v3;
+                size = sizeof(v3);
+                if (nvs_get_blob(handle, "calendar_v3", &v3, &size) == ESP_OK && size == sizeof(v3)) {
+                    memset(&config, 0, sizeof(config));
+                    config.orientation   = v3.orientation;
+                    config.accent        = v3.accent;
+                    strlcpy(config.title, v3.title, sizeof(config.title));
+                    config.target_day    = v3.target_day;
+                    config.usage_enabled = v3.usage_enabled;
+                    config.gem_cur       = v3.gem_cur;
+                    config.gem_wk        = v3.gem_wk;
+                    config.agy_5h        = v3.agy_5h;
+                    config.agy_wk        = v3.agy_wk;
+                    strlcpy(config.gem_cur_rst, v3.gem_cur_rst, sizeof(config.gem_cur_rst));
+                    strlcpy(config.gem_wk_rst,  v3.gem_wk_rst,  sizeof(config.gem_wk_rst));
+                    strlcpy(config.agy_5h_rst,  v3.agy_5h_rst,  sizeof(config.agy_5h_rst));
+                    strlcpy(config.agy_wk_rst,  v3.agy_wk_rst,  sizeof(config.agy_wk_rst));
+                    strlcpy(config.usage_url,   v3.usage_url,   sizeof(config.usage_url));
+                    enabled = true;
+                }
             }
             if (!enabled) {
                 memset(&config, 0, sizeof(config));
@@ -55,8 +79,9 @@ static void save(const calendar_config_t *opts)
     nvs_handle_t handle;
     esp_err_t err=nvs_open("eink_cfg",NVS_READWRITE,&handle);
     if (err==ESP_OK) {
-        err=opts ? nvs_set_blob(handle,"calendar_v3",opts,sizeof(config)) : nvs_erase_key(handle,"calendar_v3");
+        err=opts ? nvs_set_blob(handle,"calendar_v4",opts,sizeof(config)) : nvs_erase_key(handle,"calendar_v4");
         if (!opts) {
+            nvs_erase_key(handle,"calendar_v3");
             nvs_erase_key(handle,"calendar_v2");
             nvs_erase_key(handle,"calendar_v1");
         }
@@ -120,6 +145,10 @@ void calendar_accept(const cJSON *options)
         if (acr) strlcpy(next.agy_5h_rst,  acr, sizeof(next.agy_5h_rst));
         if (awr) strlcpy(next.agy_wk_rst,  awr, sizeof(next.agy_wk_rst));
         if (u_url) strlcpy(next.usage_url, u_url, sizeof(next.usage_url));
+        double act = cJSON_GetNumberValue(cJSON_GetObjectItem(options, "act"));
+        double awt = cJSON_GetNumberValue(cJSON_GetObjectItem(options, "awt"));
+        if (act > 1700000000.0) next.agy_5h_ts = (int64_t)act;
+        if (awt > 1700000000.0) next.agy_wk_ts = (int64_t)awt;
     }
     save(&next);
     status_record_update();
@@ -232,11 +261,15 @@ static bool fetch_live_usage(calendar_config_t *cfg)
                     format_abs_reset(cJSON_GetStringValue(cJSON_GetObjectItem(root, "gem_wk_rst")),
                                      cJSON_GetNumberValue(cJSON_GetObjectItem(root, "gem_wk_ts")),
                                      true, base_ts, &cfg->gem_wk, false, cfg->gem_wk_rst, sizeof(cfg->gem_wk_rst));
+                    double a5_ts = cJSON_GetNumberValue(cJSON_GetObjectItem(root, "agy_5h_ts"));
+                    double aw_ts = cJSON_GetNumberValue(cJSON_GetObjectItem(root, "agy_wk_ts"));
+                    if (a5_ts > 1700000000.0) cfg->agy_5h_ts = (int64_t)a5_ts;
+                    if (aw_ts > 1700000000.0) cfg->agy_wk_ts = (int64_t)aw_ts;
                     format_abs_reset(cJSON_GetStringValue(cJSON_GetObjectItem(root, "agy_5h_rst")),
-                                     cJSON_GetNumberValue(cJSON_GetObjectItem(root, "agy_5h_ts")),
+                                     a5_ts,
                                      false, base_ts, &cfg->agy_5h, true, cfg->agy_5h_rst, sizeof(cfg->agy_5h_rst));
                     format_abs_reset(cJSON_GetStringValue(cJSON_GetObjectItem(root, "agy_wk_rst")),
-                                     cJSON_GetNumberValue(cJSON_GetObjectItem(root, "agy_wk_ts")),
+                                     aw_ts,
                                      true, base_ts, &cfg->agy_wk, true, cfg->agy_wk_rst, sizeof(cfg->agy_wk_rst));
                     cJSON_Delete(root);
                     updated = true;

@@ -104,7 +104,28 @@ static void draw_usage_bar(canvas_t *c, int x, int y, int bw, int bh, int pct, i
 
 static int ink(int weekday)
 {
-    return weekday==0 ? RED : weekday==6 ? BLUE : BLACK;
+    return weekday==0 ? RED : BLACK;
+}
+
+static void format_agy_countdown(time_t now, int64_t target_ts, const char *fallback,
+                                 char *out, size_t out_len)
+{
+    if (target_ts > 1700000000 && now > 1700000000) {
+        int64_t diff = target_ts - (int64_t)now;
+        if (diff <= 0) {
+            strlcpy(out, "Reset", out_len);
+            return;
+        }
+        int64_t mins = (diff + 30) / 60;
+        int64_t days = mins / (24 * 60);
+        int64_t hrs  = (mins % (24 * 60)) / 60;
+        int64_t remm = mins % 60;
+        if (days > 0) snprintf(out, out_len, "Reset in %lldd %lldh", (long long)days, (long long)hrs);
+        else if (hrs > 0) snprintf(out, out_len, "Reset in %lldh %lldm", (long long)hrs, (long long)remm);
+        else snprintf(out, out_len, "Reset in %lldm", (long long)(remm > 0 ? remm : 1));
+        return;
+    }
+    strlcpy(out, fallback ? fallback : "", out_len);
 }
 
 static const char *lunar(int day, char *full, size_t len)
@@ -148,7 +169,20 @@ bool calendar_render(uint8_t *raw, time_t now, const calendar_config_t *cfg)
     int w=p?480:720, h=p?720:480;
     canvas_t canvas={raw,w,h,cfg->orientation}, *c=&canvas;
     memset(raw,0x11,720*480/2);
-    int bg=cfg->accent, fg=bg==YELLOW?BLACK:WHITE;
+    int bg=(t.tm_wday==0 || events[today]) ? RED : BLUE, fg=WHITE;
+    int agy_reset_day=0;
+    if (cfg->usage_enabled && cfg->agy_wk_ts > 1700000000) {
+        time_t rloc = (time_t)cfg->agy_wk_ts + HK_OFFSET;
+        struct tm rt;
+#ifdef _WIN32
+        bool rok = (gmtime_s(&rt, &rloc) == 0);
+#else
+        bool rok = (gmtime_r(&rloc, &rt) != NULL);
+#endif
+        if (rok && (rt.tm_year + 1900) == year && rt.tm_mon == month) {
+            agy_reset_day = rt.tm_mday;
+        }
+    }
     int header=p?114:76;
     box(c,0,0,w,header,bg);
     char buf[128], full[32]={0};
@@ -177,11 +211,17 @@ bool calendar_render(uint8_t *raw, time_t now, const calendar_config_t *cfg)
         int index=first+d-1, col=index%7;
         float x=2+(col+.5f)*cw, y=top+(index/7+.5f)*rh;
         bool current=d==today;
+        bool is_agy_rst=(d==agy_reset_day);
         if (current) box(c,x-cw/2+2.5f,y-rh/2+2.5f,cw-4,rh-4,YELLOW);
         snprintf(buf,sizeof(buf),"%d",d);
-        label(c,x+.5f,y-small*.58f+.5f,size,events[d]?RED:current?BLACK:ink(col),buf,cw-6,false);
+        int day_col = is_agy_rst ? BLUE : events[d] ? RED : current ? BLACK : ink(col);
+        label(c,x+.5f,y-small*.58f+.5f,size,day_col,buf,cw-6,false);
         label(c,x+.5f,y+size*.49f+.5f,small,BLACK,
               lunar(day_number+d-today,NULL,0),cw-6,false);
+        if (is_agy_rst) {
+            int mx = events[d] ? (int)(x-cw/2+4.5f) : (int)(x+cw/2-8.5f);
+            box(c,mx,y-rh/2+5.5f,7,7,BLUE);
+        }
         if (events[d]) {
             box(c,x+cw/2-8.5f,y-rh/2+5.5f,7,7,RED);
             snprintf(buf,sizeof(buf),"%d  %s",d,events[d]);
@@ -225,18 +265,21 @@ bool calendar_render(uint8_t *raw, time_t now, const calendar_config_t *cfg)
 
         /* Right: AGY (Remaining) */
         int rx = half + 10;
+        char rst_buf[24];
         label(c, rx, y_hdr, h_sz, BLACK, "AGY", cw2 - 52, true);
         label_right(c, rx + cw2, y_hdr, r_sz, BLACK, "LEFT", 52);
 
         snprintf(buf, sizeof(buf), "5h %u%%", (unsigned)cfg->agy_5h);
-        label(c, rx, y_r1, t_sz, BLACK, buf, cw2 * 56 / 100, true);
-        if (cfg->agy_5h_rst[0]) label_right(c, rx + cw2, y_r1, r_sz, BLACK, cfg->agy_5h_rst, cw2 * 48 / 100);
+        label(c, rx, y_r1, t_sz, BLACK, buf, cw2 * 38 / 100, true);
+        format_agy_countdown(now, cfg->agy_5h_ts, cfg->agy_5h_rst, rst_buf, sizeof(rst_buf));
+        if (rst_buf[0]) label_right(c, rx + cw2, y_r1, r_sz, BLACK, rst_buf, cw2 * 64 / 100);
         draw_usage_bar(c, rx, y_r1 + bar_dy, cw2, bar_h, cfg->agy_5h,
                        cfg->agy_5h <= 15 ? RED : cfg->agy_5h <= 30 ? YELLOW : BLUE);
 
         snprintf(buf, sizeof(buf), "Wk %u%%", (unsigned)cfg->agy_wk);
-        label(c, rx, y_r2, t_sz, BLACK, buf, cw2 * 56 / 100, true);
-        if (cfg->agy_wk_rst[0]) label_right(c, rx + cw2, y_r2, r_sz, BLACK, cfg->agy_wk_rst, cw2 * 48 / 100);
+        label(c, rx, y_r2, t_sz, BLACK, buf, cw2 * 38 / 100, true);
+        format_agy_countdown(now, cfg->agy_wk_ts, cfg->agy_wk_rst, rst_buf, sizeof(rst_buf));
+        if (rst_buf[0]) label_right(c, rx + cw2, y_r2, r_sz, BLUE, rst_buf, cw2 * 64 / 100);
         draw_usage_bar(c, rx, y_r2 + bar_dy, cw2, bar_h, cfg->agy_wk,
                        cfg->agy_wk <= 15 ? RED : cfg->agy_wk <= 30 ? YELLOW : BLUE);
     }

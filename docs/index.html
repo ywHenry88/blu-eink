@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Orbitron:wght@500;600;700&display=swap" />
   <script src="./vendor/lunar.js"></script>
   <script src="./calendar.js"></script>
-  <title>HkEink Studio · v2.3.0</title>
+  <title>HkEink Studio · v2.4.0</title>
   <style>
     :root {
       color-scheme: light;
@@ -1586,7 +1586,7 @@
         <span class="brand-mark" aria-hidden="true">E6</span>
         <div class="brand-title">
           <h1>HkEink Studio</h1>
-          <span class="brand-sub">3.7" Color E-Paper · Web v2.3.0</span>
+          <span class="brand-sub">3.7" Color E-Paper · Web v2.4.0</span>
         </div>
         <div class="status-strip">
           <span id="deviceStateChip" class="chip" title="E-Ink power &amp; connection state">
@@ -1895,7 +1895,7 @@
                   </div>
                 </div>
 
-                <div class="field">
+                <div class="field" id="fieldCardAccent">
                   <label>Accent Color</label>
                   <div class="swatches" id="cardSwatches">
                     <button type="button" class="swatch" data-accent="red" aria-pressed="true" title="Red" style="background:#c42e21"></button>
@@ -3512,6 +3512,7 @@
         updateTiming();
         $("fieldsMemo").hidden = cardKind !== "memo";
         $("fieldsCalendar").hidden = cardKind !== "calendar";
+        $("fieldCardAccent").hidden = cardKind === "calendar";
         $("cardOrientation").value = "portrait";
         schedulePreview(30);
       });
@@ -3571,11 +3572,36 @@
       }
       return { text: s.slice(0, 14), expired: false };
     }
+    function formatRelReset(rawStr, epochSec, baseTsSec) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      let targetSec = Number.isFinite(Number(epochSec)) && Number(epochSec) > 1700000000 ? Number(epochSec) : 0;
+      const s = String(rawStr || "").trim();
+      if (!targetSec && s) {
+        const m = s.match(/^(?:(\d+)\s*d)?\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?$/i);
+        if (m && (m[1] || m[2] || m[3])) {
+          const add = (Number(m[1] || 0) * 86400) + (Number(m[2] || 0) * 3600) + (Number(m[3] || 0) * 60);
+          targetSec = (baseTsSec > 1700000000 ? baseTsSec : nowSec) + add;
+        }
+      }
+      if (targetSec > 1700000000) {
+        const diff = targetSec - nowSec;
+        if (diff <= 0) return { text: "Reset", expired: true, targetSec };
+        const mins = Math.round(diff / 60);
+        const days = Math.floor(mins / 1440);
+        const hrs  = Math.floor((mins % 1440) / 60);
+        const remm = mins % 60;
+        const text = days > 0 ? `Reset in ${days}d ${hrs}h`
+                   : hrs > 0  ? `Reset in ${hrs}h ${remm}m`
+                   : `Reset in ${Math.max(1, remm)}m`;
+        return { text, expired: false, targetSec };
+      }
+      return { text: s.slice(0, 18), expired: false, targetSec: 0 };
+    }
     let liveUsage = {
       gem_cur: 6, gem_cur_rst: "3:02",
       gem_wk: 8,  gem_wk_rst: "30 Dec",
-      agy_5h: 98, agy_5h_rst: "22:39",
-      agy_wk: 98, agy_wk_rst: "30 Dec",
+      agy_5h: 98, agy_5h_rst: "Reset in 4h 15m", agy_5h_ts: 0,
+      agy_wk: 98, agy_wk_rst: "Reset in 2d 13h", agy_wk_ts: 0,
       updated_at: "",
     };
     function getCalUsage() {
@@ -3587,9 +3613,11 @@
         gem_wk: Math.max(0, Math.min(100, Number(liveUsage.gem_wk) || 0)),
         gem_wk_rst: String(liveUsage.gem_wk_rst || "").trim().slice(0, 14),
         agy_5h: Math.max(0, Math.min(100, Number(liveUsage.agy_5h) || 0)),
-        agy_5h_rst: String(liveUsage.agy_5h_rst || "").trim().slice(0, 14),
+        agy_5h_rst: String(liveUsage.agy_5h_rst || "").trim().slice(0, 18),
+        agy_5h_ts: Number(liveUsage.agy_5h_ts) || 0,
         agy_wk: Math.max(0, Math.min(100, Number(liveUsage.agy_wk) || 0)),
-        agy_wk_rst: String(liveUsage.agy_wk_rst || "").trim().slice(0, 14),
+        agy_wk_rst: String(liveUsage.agy_wk_rst || "").trim().slice(0, 18),
+        agy_wk_ts: Number(liveUsage.agy_wk_ts) || 0,
       };
     }
     function renderUsageStatusText(prefix) {
@@ -3617,8 +3645,8 @@
         const baseTs = Number(d.updated_ts || 0);
         const gcR = formatAbsReset(d.gem_cur_rst ?? d.gemini?.current_reset, d.gem_cur_ts ?? d.gemini?.current_ts, false, baseTs);
         const gwR = formatAbsReset(d.gem_wk_rst  ?? d.gemini?.weekly_reset,  d.gem_wk_ts  ?? d.gemini?.weekly_ts,  true,  baseTs);
-        const acR = formatAbsReset(d.agy_5h_rst  ?? d.agy?.five_hour_reset, d.agy_5h_ts  ?? d.agy?.five_hour_ts,  false, baseTs);
-        const awR = formatAbsReset(d.agy_wk_rst  ?? d.agy?.weekly_reset,    d.agy_wk_ts  ?? d.agy?.weekly_ts,     true,  baseTs);
+        const acR = formatRelReset(d.agy_5h_rst  ?? d.agy?.five_hour_reset, d.agy_5h_ts  ?? d.agy?.five_hour_ts,  baseTs);
+        const awR = formatRelReset(d.agy_wk_rst  ?? d.agy?.weekly_reset,    d.agy_wk_ts  ?? d.agy?.weekly_ts,     baseTs);
         liveUsage = {
           gem_cur: gcR.expired ? 0 : (d.gem_cur ?? d.gemini?.current_pct ?? liveUsage.gem_cur),
           gem_cur_rst: gcR.text || liveUsage.gem_cur_rst,
@@ -3626,8 +3654,10 @@
           gem_wk_rst: gwR.text || liveUsage.gem_wk_rst,
           agy_5h: acR.expired ? 100 : (d.agy_5h ?? d.agy?.five_hour_pct ?? liveUsage.agy_5h),
           agy_5h_rst: acR.text || liveUsage.agy_5h_rst,
+          agy_5h_ts: acR.targetSec || Number(d.agy_5h_ts || 0),
           agy_wk: awR.expired ? 100 : (d.agy_wk ?? d.agy?.weekly_pct ?? liveUsage.agy_wk),
           agy_wk_rst: awR.text || liveUsage.agy_wk_rst,
+          agy_wk_ts: awR.targetSec || Number(d.agy_wk_ts || 0),
           updated_at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         };
         saveCalUsage();
@@ -4148,8 +4178,10 @@
               gwr: u.gem_wk_rst,
               ac: u.agy_5h,
               acr: u.agy_5h_rst,
+              act: u.agy_5h_ts || 0,
               aw: u.agy_wk,
               awr: u.agy_wk_rst,
+              awt: u.agy_wk_ts || 0,
             };
             try {
               const calP = waitForBleNotify((m) => m === "CAL_OK", 5000);

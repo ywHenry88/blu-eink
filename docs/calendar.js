@@ -5,9 +5,7 @@ function calendarPlan({date, width:w, height:h, accent, holidays, title, target,
   const count = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const rows = Math.max(5, Math.ceil((count + first) / 7));
   const portrait = w < h;
-  const red = "#c42e21", black = "#1f192b", white = "#ffffff";
-  const bg = ({red, blue:"#1945aa", yellow:"#f0d307", black})[accent] || red;
-  const fg = accent === "yellow" ? black : white;
+  const red = "#c42e21", black = "#1f192b", white = "#ffffff", blue = "#1945aa", yellow = "#f0d307";
   const commands = [];
   const box = (x,y,width,height,color) => commands.push(["box",x,y,width,height,color]);
   const label = (x,y,size,color,text,maxWidth,align="center") =>
@@ -22,7 +20,9 @@ function calendarPlan({date, width:w, height:h, accent, holidays, title, target,
     if (name) events.push({day,name});
     days.push({day, lunar:lunar.getDay() === 1 ? lm : ld, full:lm+ld, name});
   }
-  const blue = "#1945aa", yellow = "#f0d307";
+  const todayWday = (first + today - 1) % 7;
+  const bg = (todayWday === 0 || days[today - 1].name) ? red : blue;
+  const fg = white;
   const header = portrait ? 114 : 76;
   box(0,0,w,h,white);
   box(0,0,w,header,bg);
@@ -45,7 +45,14 @@ function calendarPlan({date, width:w, height:h, accent, holidays, title, target,
   const top = header+(portrait?51:36);
   const bottom = h-footer-usageH-keyHeight-6;
   const rowH = (bottom-top)/rows, colW = (w-4)/7;
-  const ink = i => i===0 ? red : i===6 ? blue : black;
+  const ink = i => i===0 ? red : black;
+  let agyResetDay = 0;
+  if (hasUsage && Number(usage.agy_wk_ts) > 1700000000) {
+    const rd = new Date((Number(usage.agy_wk_ts) + 8 * 3600) * 1000);
+    if (rd.getUTCFullYear() === year && rd.getUTCMonth() + 1 === month) {
+      agyResetDay = rd.getUTCDate();
+    }
+  }
   Array.from("日一二三四五六").forEach((wd,i) =>
     label(2+(i+.5)*colW,(header+top)/2,portrait?28:22,ink(i),wd,colW));
   box(8,top-2,w-16,2,black);
@@ -53,13 +60,16 @@ function calendarPlan({date, width:w, height:h, accent, holidays, title, target,
     const index = first+d.day-1, col = index%7;
     const x = 2+(col+.5)*colW, y = top+(Math.floor(index/7)+.5)*rowH;
     const selected = d.day===today;
+    const isAgyRst = d.day===agyResetDay;
     if (selected) box(Math.round(x-colW/2)+2,Math.round(y-rowH/2)+2,
                       Math.floor(colW)-4,Math.floor(rowH)-4,yellow);
     const size = Math.min(portrait?44:36,Math.floor(rowH*.53));
     const small = Math.min(portrait?25:21,Math.floor(rowH*.34));
-    label(x,y-small*.58,size,d.name?red:selected?black:ink(col),d.day,colW-6);
+    const dayCol = isAgyRst ? blue : d.name ? red : selected ? black : ink(col);
+    label(x,y-small*.58,size,dayCol,d.day,colW-6);
     label(x,y+size*.49,small,black,d.lunar,colW-6);
     if (d.name) box(Math.round(x+colW/2)-9,Math.round(y-rowH/2)+5,7,7,red);
+    if (isAgyRst) box(d.name ? Math.round(x-colW/2)+4 : Math.round(x+colW/2)-9,Math.round(y-rowH/2)+5,7,7,blue);
   }
   if (events.length) box(10,bottom+3,w-20,3,red);
   events.forEach(({day,name},i) => {
@@ -91,8 +101,8 @@ function calendarPlan({date, width:w, height:h, accent, holidays, title, target,
         const fill = isRemaining
           ? (pct <= 15 ? red : pct <= 30 ? yellow : blue)
           : (pct >= 80 ? red : pct >= 60 ? yellow : blue);
-        label(x0, ry, tSize, black, r.lbl + " " + pct + "%", colW2 * 0.56, "left");
-        if (r.rst) label(x0 + colW2, ry, portrait ? 13 : 11, accentCol, r.rst, colW2 * 0.48, "right");
+        label(x0, ry, tSize, black, r.lbl + " " + pct + "%", colW2 * 0.38, "left");
+        if (r.rst) label(x0 + colW2, ry, portrait ? 13 : 11, r.rstCol || accentCol, r.rst, colW2 * 0.64, "right");
         drawBar(x0, by, colW2, barH, pct, fill);
       });
     };
@@ -104,7 +114,7 @@ function calendarPlan({date, width:w, height:h, accent, holidays, title, target,
     ], false);
     drawSide(half + 10, "AGY", "LEFT", black, [
       { lbl: "5h", pct: usage.agy_5h, rst: usage.agy_5h_rst || "" },
-      { lbl: "Wk", pct: usage.agy_wk, rst: usage.agy_wk_rst || "" },
+      { lbl: "Wk", pct: usage.agy_wk, rst: usage.agy_wk_rst || "", rstCol: blue },
     ], true);
   }
   if (title) {
