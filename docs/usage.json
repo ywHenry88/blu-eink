@@ -1,7 +1,7 @@
 {
-  "updated_ts": 1798646105,
-  "gem_cur": 34,
-  "gem_cur_rst": "0:02",
+  "updated_ts": 1798646705,
+  "gem_cur": 1,
+  "gem_cur_rst": "5:02",
   "gem_wk": 7,
   "gem_wk_rst": "6 Jan",
   "agy_5h": 100,
@@ -10,6 +10,6 @@
   "agy_wk_rst": "6 Jan",
   "agy_5h_ts": 1798661956,
   "agy_wk_ts": 1799228243,
-  "gem_cur_ts": 1798646537,
+  "gem_cur_ts": 1798664537,
   "gem_wk_ts": 1799164937
 }
